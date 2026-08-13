@@ -10,7 +10,7 @@ def test_dashboard_renders_available_runs_without_exceptions():
     app = AppTest.from_file(app_path, default_timeout=10).run()
     assert not app.exception
     assert app.selectbox
-    assert len(app.selectbox[0].options) >= 1
+    assert set(app.selectbox[0].options) == {"Vanilla", "Skills", "Subagents"}
 
 
 def test_dashboard_can_execute_when_only_its_directory_is_on_python_path(tmp_path):
