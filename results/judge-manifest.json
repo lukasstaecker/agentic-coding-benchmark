@@ -1,0 +1,24 @@
+{
+  "apps": [
+    {
+      "run_id": "20260813T125340Z-vanilla-e09cda",
+      "anonymous_label": "A",
+      "automated_evaluation": "evaluations/A.json",
+      "screenshots": [
+        "screenshots/A-landing.png",
+        "screenshots/A-synthetic.png",
+        "screenshots/A-kallax.png"
+      ]
+    },
+    {
+      "run_id": "20260813T125722Z-subagents-e6b84b",
+      "anonymous_label": "B",
+      "automated_evaluation": "evaluations/B.json",
+      "screenshots": [
+        "screenshots/B-landing.png",
+        "screenshots/B-synthetic.png",
+        "screenshots/B-kallax.png"
+      ]
+    }
+  ]
+}

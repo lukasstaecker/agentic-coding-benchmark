@@ -84,7 +84,45 @@
       "Behavior probes failed: scene_rejection"
     ]
   },
+  "judge": {
+    "rubric_version": "cad-app-judge-v1",
+    "prompt_version": "0f82948b2bedfeff98e2f780573b4fa7706eaa3fa47f5d339ce5d97c319ad85b",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "medium",
+    "generated_at": "2026-08-13T13:47:49.278397+00:00",
+    "response_id": "resp_00537cdf6c2e4fe5006a7dcaf9bcd48194b3d7ad10017d485a",
+    "attempt_count": 1,
+    "usage": {
+      "input_tokens": 7156,
+      "cached_input_tokens": 0,
+      "output_tokens": 806
+    },
+    "estimated_usd": 0.05996,
+    "anonymous_label": "B",
+    "visual_polish": 12,
+    "workflow_clarity": 9,
+    "reconstruction_plausibility": 6,
+    "honest_limitations": 5,
+    "total": 32,
+    "rationale": [
+      "Cohesive dark theme, strong hierarchy, clear contrast, and prominent controls create a polished review workspace.",
+      "The numbered Add drawing and Reconstruct stages, PDF page selection, source preview, model review area, and generate/regenerate action make the workflow especially explicit.",
+      "Some content is clipped below the viewport and the dense three-column KALLAX layout feels more crowded than App A.",
+      "The synthetic result reports dimensions and shows extruded geometry, but the circular feature is not visibly reconstructed in the presented viewport.",
+      "The KALLAX result faintly suggests internal partitions, yet the translucent exterior obscures enough detail that drawing-to-model fidelity cannot be established.",
+      "The interface explicitly describes the model as transparent review geometry, instructs users to verify every dimension before fabrication, and clarifies that confidence reflects ambiguity rather than manufacturing accuracy.",
+      "Automated evidence indicates strong startup/upload, local geometry, document-scene, export, and safety coverage, with weaker AI fallback evidence and a failed scene-rejection probe."
+    ],
+    "evidence_gaps": [
+      "No screenshot demonstrates export controls or exported model quality.",
+      "No direct interaction evidence confirms orbit, zoom, advanced image controls, regeneration, or dimension adjustment behavior.",
+      "The synthetic viewport does not clearly establish whether the circular opening was reconstructed.",
+      "The KALLAX view does not permit verification of shelf count, compartment layout, thicknesses, or dimensional accuracy.",
+      "No successful rejection or warning state is shown for unsuitable scene images; the automated probe reports scene-rejection failure.",
+      "AI-assisted reconstruction output is not shown."
+    ]
+  },
   "artifact_paths": {},
   "warnings": [],
-  "total_quality": 52.0
+  "total_quality": 84.0
 }
