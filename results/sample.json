@@ -1,0 +1,29 @@
+{
+  "run_id": "sample-vanilla",
+  "anonymous_label": "App A",
+  "variant": "vanilla",
+  "model": "gpt-5.6-terra",
+  "reasoning_effort": "medium",
+  "duration_seconds": 900,
+  "exit_status": "sample",
+  "usage": {
+    "input_tokens": 0,
+    "cached_input_tokens": 0,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 0,
+    "reasoning_output_tokens": 0
+  },
+  "estimated_usd": 0,
+  "command_count": 0,
+  "file_change_count": 0,
+  "subagent_count": 0,
+  "evaluation": {
+    "automated_score": 0,
+    "automated_max": 60,
+    "human_score": 0,
+    "human_max": 40,
+    "categories": {}
+  },
+  "total_quality": 0,
+  "warnings": ["Placeholder only; replace with sanitized official records"]
+}

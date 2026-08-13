@@ -1,0 +1,4 @@
+interface:
+  display_name: "CAD App Builder"
+  short_description: "Build reliable drawing-to-3D Streamlit apps"
+  default_prompt: "Use $cad-app-builder to build and validate the CAD reconstruction app."

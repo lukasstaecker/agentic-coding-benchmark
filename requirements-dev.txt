@@ -1,0 +1,5 @@
+PyYAML>=6.0,<7
+plotly>=6.0,<7
+pytest>=8.0,<9
+ruff>=0.12,<1
+streamlit>=1.47,<2

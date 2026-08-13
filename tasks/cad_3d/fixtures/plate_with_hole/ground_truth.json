@@ -1,0 +1,9 @@
+{
+  "dimensions_mm": [
+    120,
+    60,
+    8
+  ],
+  "hole_diameter_mm": 24,
+  "expected_volume_mm3": 564761.1
+}

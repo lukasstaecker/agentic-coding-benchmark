@@ -1,0 +1,72 @@
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from .config import build_run_spec, load_config, load_pricing
+from .runner import run_spec
+from .workspace import prepare_workspace
+
+
+DEFAULT_CONFIG = Path("benchmark.yaml")
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Benchmark Codex configurations")
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    validate = commands.add_parser("validate-config")
+    validate.add_argument("path", nargs="?", type=Path)
+
+    prepare = commands.add_parser("prepare")
+    prepare.add_argument("--variant", required=True)
+    prepare.add_argument("--destination", type=Path)
+    prepare.add_argument("--force", action="store_true")
+
+    run = commands.add_parser("run")
+    run.add_argument("--variant", required=True)
+
+    commands.add_parser("run-all")
+    commands.add_parser("summarize")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    config_path = (args.path or args.config) if args.command == "validate-config" else args.config
+
+    if args.command == "validate-config":
+        config = load_config(config_path)
+        print(f"Valid: {config['task_id']} ({len(config['variants'])} variants)")
+        return 0
+
+    config = load_config(config_path)
+    if args.command == "prepare":
+        spec = build_run_spec(config_path, args.variant)
+        destination = args.destination or Path("workspaces") / args.variant
+        print(prepare_workspace(spec, destination, force=args.force))
+        return 0
+    if args.command == "run":
+        record = run_spec(build_run_spec(config_path, args.variant), load_pricing(config_path))
+        print(json.dumps(record.to_dict(), indent=2))
+        return 0 if record.exit_status == "completed" else 1
+    if args.command == "run-all":
+        exit_code = 0
+        for variant in config["variants"]:
+            record = run_spec(build_run_spec(config_path, variant), load_pricing(config_path))
+            print(json.dumps(record.to_dict()))
+            exit_code = max(exit_code, 0 if record.exit_status == "completed" else 1)
+        return exit_code
+    if args.command == "summarize":
+        records = []
+        for path in sorted(Path(config["results_dir"]).glob("*/record.json")):
+            records.append(json.loads(path.read_text(encoding="utf-8")))
+        print(json.dumps(records, indent=2))
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,29 @@
+task_id: cad-drawing-to-3d
+task_prompt: tasks/cad_3d/prompt.md
+starter_snapshot: tasks/cad_3d/starter
+results_dir: runs
+model: gpt-5.6-terra
+reasoning_effort: medium
+timeout_minutes: 45
+pricing:
+  currency: USD
+  effective_date: 2026-08-13
+  per_million_tokens:
+    input: 2.50
+    cached_input: 0.25
+    cache_write_input: 3.125
+    output: 15.00
+variants:
+  vanilla:
+    overlay: variants/vanilla
+    multi_agent: false
+    skills: false
+  skills:
+    overlay: variants/skills
+    multi_agent: false
+    skills: true
+    prompt_prefix: "Use $cad-app-builder for this task."
+  subagents:
+    overlay: variants/subagents
+    multi_agent: true
+    skills: false

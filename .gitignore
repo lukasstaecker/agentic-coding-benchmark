@@ -1,0 +1,39 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Raw benchmark artifacts (may contain prompts, paths, and uploads)
+runs/
+workspaces/
+artifacts/raw/
+*.jsonl
+uploads/
+
+# Local app output
+.streamlit/secrets.toml
+*.stl
+*.glb
+*.step
+*.stp
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+
+# Keep sanitized examples
+!results/**/*.json
+!results/**/*.png
