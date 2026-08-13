@@ -141,8 +141,6 @@ def run_spec(spec: RunSpec, pricing: Pricing) -> RunRecord:
         "--json",
         "--ignore-user-config",
         "--ignore-rules",
-        "--sandbox",
-        "workspace-write",
         "--approve-for-me",
         "--disable",
         "fast_mode",
