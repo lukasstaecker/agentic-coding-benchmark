@@ -19,6 +19,16 @@
         "screenshots/B-synthetic.png",
         "screenshots/B-kallax.png"
       ]
+    },
+    {
+      "run_id": "20260813T133855Z-skills-44e609",
+      "anonymous_label": "C",
+      "automated_evaluation": "evaluations/C.json",
+      "screenshots": [
+        "screenshots/C-landing.png",
+        "screenshots/C-synthetic.png",
+        "screenshots/C-kallax.png"
+      ]
     }
   ]
 }

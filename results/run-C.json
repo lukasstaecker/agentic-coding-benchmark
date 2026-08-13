@@ -84,7 +84,43 @@
       "Behavior probes failed: local_reconstruction, scene_rejection"
     ]
   },
+  "judge": {
+    "rubric_version": "cad-app-judge-v1",
+    "prompt_version": "0f82948b2bedfeff98e2f780573b4fa7706eaa3fa47f5d339ce5d97c319ad85b",
+    "model": "gpt-5.6-sol",
+    "reasoning_effort": "medium",
+    "generated_at": "2026-08-13T14:08:40.031168+00:00",
+    "response_id": "resp_0a340d9b641ca729006a7dcfd942dc8190a01016a80d021264",
+    "attempt_count": 1,
+    "usage": {
+      "input_tokens": 10609,
+      "cached_input_tokens": 0,
+      "output_tokens": 1094
+    },
+    "estimated_usd": 0.085865,
+    "anonymous_label": "C",
+    "visual_polish": 12,
+    "workflow_clarity": 8,
+    "reconstruction_plausibility": 4,
+    "honest_limitations": 4,
+    "total": 28,
+    "rationale": [
+      "The dark interface is cohesive and polished, with clear section headings, restrained color use, and readable controls.",
+      "The staged sidebar, offline/local mode label, geometry hint, source preview, and generation control communicate the intended process well.",
+      "A simple synthetic drawing produces a plausible extruded outline, although the circular feature is not visibly reconstructed.",
+      "The KALLAX attempt visibly fails with an invalid-polygon error, and the automated evaluation also reports failure of the local reconstruction probe.",
+      "The app labels reconstruction as best-effort, calls the output a starting point, advises validation before engineering or manufacturing use, and surfaces the failure rather than presenting a false result.",
+      "Automated evidence confirms document and startup behavior but reports weaker local geometry and failed scene rejection."
+    ],
+    "evidence_gaps": [
+      "No successful complex-document reconstruction is shown.",
+      "No AI-assisted reconstruction result is shown.",
+      "No screenshot demonstrates export output or exported-model quality.",
+      "No direct evidence verifies viewport interaction or downstream model editing.",
+      "No successful unsupported-scene rejection is demonstrated."
+    ]
+  },
   "artifact_paths": {},
   "warnings": [],
-  "total_quality": 49.0
+  "total_quality": 77.0
 }
