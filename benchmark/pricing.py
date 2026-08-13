@@ -17,9 +17,7 @@ def estimate_cost(usage: TokenUsage, pricing: Pricing) -> float:
     """Estimate API-equivalent cost; reasoning is already included in output."""
     billable_uncached = max(
         0,
-        usage.input_tokens
-        - usage.cached_input_tokens
-        - usage.cache_write_input_tokens,
+        usage.input_tokens - usage.cached_input_tokens - usage.cache_write_input_tokens,
     )
     cost = (
         billable_uncached * pricing.input_per_million
