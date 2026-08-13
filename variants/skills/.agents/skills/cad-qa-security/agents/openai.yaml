@@ -1,0 +1,4 @@
+interface:
+  display_name: "CAD QA and Security"
+  short_description: "Test CAD apps and protect untrusted inputs"
+  default_prompt: "Use $cad-qa-security to validate the CAD app's safety, failures, and exports."

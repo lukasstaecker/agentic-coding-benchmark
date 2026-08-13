@@ -9,7 +9,7 @@ The first benchmark asks each configuration to build a polished Streamlit applic
 | Variant | Added capability |
 | --- | --- |
 | `vanilla` | Common task prompt only; skills and multi-agent disabled |
-| `skills` | Common task prompt plus the explicit `$cad-app-builder` repository skill |
+| `skills` | Common task prompt plus three explicit geometry, product, and QA/security skills |
 | `subagents` | Common task prompt plus three read-only specialist advisers |
 
 Every run uses the same starter snapshot, model, reasoning effort, timeout, sandbox, and evaluator. The variants differ only in their agent configuration.

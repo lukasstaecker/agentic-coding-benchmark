@@ -18,7 +18,21 @@ def test_subagent_overlay_freezes_exactly_three_read_only_advisers():
     assert "main agent must perform every file edit" in text
 
 
-def test_skill_overlay_is_discoverable():
-    skill = ROOT / "variants/skills/.agents/skills/cad-app-builder/SKILL.md"
-    assert skill.exists()
-    assert "name: cad-app-builder" in skill.read_text(encoding="utf-8")
+def test_three_skill_overlays_are_discoverable_and_distinct():
+    skill_root = ROOT / "variants/skills/.agents/skills"
+    expected = {"cad-geometry", "streamlit-product", "cad-qa-security"}
+    actual = {path.parent.name for path in skill_root.glob("*/SKILL.md")}
+    assert actual == expected
+    for name in expected:
+        text = (skill_root / name / "SKILL.md").read_text(encoding="utf-8")
+        metadata = (skill_root / name / "agents/openai.yaml").read_text(encoding="utf-8")
+        assert f"name: {name}" in text
+        assert f"${name}" in metadata
+
+
+def test_skill_variant_prompt_invokes_all_skills_in_order():
+    config = (ROOT / "benchmark.yaml").read_text(encoding="utf-8")
+    names = ["$cad-geometry", "$streamlit-product", "$cad-qa-security"]
+    positions = [config.index(name) for name in names]
+    assert positions == sorted(positions)
+    assert "Apply them in that order" in config

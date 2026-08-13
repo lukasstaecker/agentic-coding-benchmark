@@ -1,0 +1,4 @@
+interface:
+  display_name: "Streamlit Product Design"
+  short_description: "Build polished and resilient Streamlit workflows"
+  default_prompt: "Use $streamlit-product to design and validate the CAD application's user experience."
