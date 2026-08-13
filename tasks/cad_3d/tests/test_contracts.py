@@ -88,3 +88,39 @@ def test_scene_from_mapping_rejects_malformed_ai_responses(payload: dict[str, ob
 def test_scene_validation_rejects_invalid_confidence() -> None:
     with pytest.raises(ValueError):
         validate_scene(SceneSpec(confidence=1.5))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("id", None),
+        ("id", {"value": "base"}),
+        ("label", ["Base"]),
+        ("kind", ["box"]),
+    ],
+)
+def test_scene_from_mapping_rejects_non_string_component_fields(
+    field: str, value: object
+) -> None:
+    component: dict[str, object] = {
+        "id": "base",
+        "label": "Base",
+        "kind": "box",
+        "center_mm": [0, 0, 0],
+        "size_mm": [1, 2, 3],
+    }
+    component[field] = value
+
+    with pytest.raises(ValueError):
+        scene_from_mapping({"components": [component]})
+
+
+@pytest.mark.parametrize("assumption", [None, {"text": "guess"}, ["guess"]])
+def test_scene_from_mapping_rejects_non_string_assumptions(assumption: object) -> None:
+    with pytest.raises(ValueError):
+        scene_from_mapping({"components": [], "assumptions": [assumption]})
+
+
+def test_scene_from_mapping_rejects_non_string_units() -> None:
+    with pytest.raises(ValueError):
+        scene_from_mapping({"units": ["mm"], "components": []})

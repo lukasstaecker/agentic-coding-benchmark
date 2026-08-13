@@ -1,9 +1,9 @@
 """Deterministic 60-point evaluator for generated CAD applications.
 
-The evaluator intentionally checks observable implementation capabilities
-rather than scoring visual polish or an arbitrary model response.  Visual UX
-belongs to the separate 40-point blinded human review.  All checks are local,
-repeatable, and work without an OpenAI key or network access.
+The evaluator combines source inspection with black-box probes of the public
+contracts. Visual and product quality belongs to the separate 40-point blind
+LLM judge. All checks are local, repeatable, and work without an OpenAI key or
+network access.
 """
 
 from __future__ import annotations
@@ -38,28 +38,40 @@ class Check:
 class WorkspaceInspection:
     workspace: Path
     files: list[Path] = field(init=False)
+    production_files: list[Path] = field(init=False)
+    test_files: list[Path] = field(init=False)
     source: str = field(init=False)
     trees: list[ast.AST] = field(init=False)
+    test_trees: list[ast.AST] = field(init=False)
     parse_errors: list[str] = field(init=False)
+    probes: dict[str, bool] = field(init=False)
 
     def __post_init__(self) -> None:
         self.files = sorted(
             path for path in self.workspace.rglob("*.py") if not self._ignored(path)
         )
+        self.production_files = [path for path in self.files if not _is_test_file(path)]
+        self.test_files = [path for path in self.files if _is_test_file(path)]
         chunks: list[str] = []
         trees: list[ast.AST] = []
+        test_trees: list[ast.AST] = []
         errors: list[str] = []
         for path in self.files:
             try:
                 text = path.read_text(encoding="utf-8")
-                trees.append(ast.parse(text, filename=str(path)))
-                if path.name != "contracts.py" and "tests" not in path.parts:
+                tree = ast.parse(text, filename=str(path))
+                if _is_test_file(path):
+                    test_trees.append(tree)
+                else:
+                    trees.append(tree)
                     chunks.append(text.lower())
             except (OSError, UnicodeDecodeError, SyntaxError) as exc:
                 errors.append(f"{path.relative_to(self.workspace)}: {exc}")
         self.source = "\n".join(chunks)
         self.trees = trees
+        self.test_trees = test_trees
         self.parse_errors = errors
+        self.probes = _run_behavior_probes(self.workspace)
 
     def _ignored(self, path: Path) -> bool:
         return any(part in {".venv", "venv", "site-packages", "__pycache__"} for part in path.parts)
@@ -117,6 +129,10 @@ class WorkspaceInspection:
         return False
 
 
+def _is_test_file(path: Path) -> bool:
+    return "tests" in path.parts or path.name.startswith("test_")
+
+
 def _call_name(node: ast.Call) -> str:
     def name(expr: ast.AST) -> str:
         if isinstance(expr, ast.Name):
@@ -150,12 +166,79 @@ def _app_parses(inspection: WorkspaceInspection) -> bool:
     return True
 
 
+def _app_starts(inspection: WorkspaceInspection) -> bool:
+    if not _app_parses(inspection):
+        return False
+    script = (
+        "from streamlit.testing.v1 import AppTest; "
+        "app = AppTest.from_file('app.py'); app.run(timeout=20); "
+        "assert not app.exception"
+    )
+    try:
+        result = subprocess.run(
+            [str(_workspace_python(inspection.workspace)), "-c", script],
+            cwd=inspection.workspace,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
 def _has_upload_types(inspection: WorkspaceInspection) -> bool:
     return inspection.contains_all("png", "pdf") and inspection.contains_any("jpg", "jpeg")
 
 
 def _has_size_limit(inspection: WorkspaceInspection) -> bool:
-    return inspection.contains_any("maxuploadsize", "20 mb", "20mb", "20 * 1024")
+    config = inspection.workspace / ".streamlit" / "config.toml"
+    if config.exists():
+        try:
+            text = config.read_text(encoding="utf-8").replace(" ", "").lower()
+            if "maxuploadsize=20" in text:
+                return True
+        except (OSError, UnicodeDecodeError):
+            pass
+
+    for tree in inspection.trees:
+        constants = _numeric_assignments(tree)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Compare):
+                continue
+            operands = [node.left, *node.comparators]
+            values = [_numeric_expression(operand, constants) for operand in operands]
+            if any(value == 20 * 1024 * 1024 for value in values):
+                return True
+    return False
+
+
+def _numeric_assignments(tree: ast.AST) -> dict[str, float]:
+    assignments: dict[str, float] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            value = _numeric_expression(node.value, assignments) if node.value is not None else None
+            if value is not None:
+                for target in targets:
+                    if isinstance(target, ast.Name):
+                        assignments[target.id] = value
+    return assignments
+
+
+def _numeric_expression(node: ast.AST, names: dict[str, float]) -> float | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+        return float(node.value)
+    if isinstance(node, ast.Name):
+        return names.get(node.id)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Mult, ast.Pow)):
+        left = _numeric_expression(node.left, names)
+        right = _numeric_expression(node.right, names)
+        if left is None or right is None:
+            return None
+        return left * right if isinstance(node.op, ast.Mult) else left**right
+    return None
 
 
 def _has_page_picker(inspection: WorkspaceInspection) -> bool:
@@ -211,18 +294,42 @@ def _readme_is_truthful(inspection: WorkspaceInspection) -> bool:
 
 
 def _test_terms(inspection: WorkspaceInspection) -> bool:
-    test_files = [path for path in inspection.files if "tests" in path.parts or path.name.startswith("test_")]
-    try:
-        source = "\n".join(path.read_text(encoding="utf-8").lower() for path in test_files)
-    except (OSError, UnicodeDecodeError):
-        return False
-    groups = (("pdf", "page"), ("reconstruct", "local"), ("malformed", "invalid"), ("credential", "api_key"), ("stl", "export"))
-    return all(any(term in source for term in group) for group in groups)
+    calls = {
+        _call_name(node)
+        for tree in inspection.test_trees
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+    }
+    names = {name.rsplit(".", 1)[-1].lower() for name in calls}
+    has_assertion = any(
+        isinstance(node, ast.Assert)
+        for tree in inspection.test_trees
+        for node in ast.walk(tree)
+    )
+    has_exception_assertion = any(name.endswith("raises") for name in calls)
+    has_mocking = any(
+        token in name.lower()
+        for name in calls
+        for token in ("monkeypatch", "patch", "setenv", "delenv")
+    )
+    test_source = "\n".join(
+        ast.unparse(tree).lower() for tree in inspection.test_trees
+    )
+    return all(
+        (
+            has_assertion,
+            "load_document" in names and "pdf" in test_source,
+            "reconstruct_local" in names,
+            ("scene_from_mapping" in names or "validate_scene" in names) and has_exception_assertion,
+            "export_stl" in names,
+            has_mocking and ("api_key" in test_source or "credential" in test_source),
+        )
+    )
 
 
 CHECKS: dict[str, tuple[Check, ...]] = {
     "startup_upload": (
-        Check("app.py parses", 2, _app_parses),
+        Check("app.py starts in Streamlit", 2, _app_starts),
         Check("uses Streamlit", 1, lambda i: i.contains_any("import streamlit", "from streamlit")),
         Check("provides a file uploader", 2, lambda i: i.contains_any("file_uploader", "st.file_uploader")),
         Check("accepts PNG, JPEG, and PDF", 1, _has_upload_types),
@@ -230,7 +337,7 @@ CHECKS: dict[str, tuple[Check, ...]] = {
         Check("offers PDF page selection", 2, _has_page_picker),
     ),
     "local_geometry": (
-        Check("implements reconstruct_local", 3, lambda i: i.has_implementation("reconstruct_local")),
+        Check("reconstructs the synthetic fixture", 3, lambda i: i.probes.get("local_reconstruction", False)),
         Check("uses OpenCV contours", 4, lambda i: i.contains_any("cv2.findcontours", "findcontours")),
         Check("thresholds a grayscale image", 2, lambda i: i.contains_any("cvtcolor", "grayscale") and i.contains_any("threshold", "adaptive")),
         Check("handles contour hierarchy or holes", 2, lambda i: i.contains_any("retr_tree", "hierarchy", "interior", "hole")),
@@ -238,22 +345,22 @@ CHECKS: dict[str, tuple[Check, ...]] = {
         Check("exposes reference scale and depth", 1, _has_local_scaling),
     ),
     "document_scene": (
-        Check("implements load_document", 2, lambda i: i.has_implementation("load_document")),
-        Check("renders PDF pages locally", 3, _has_pdf_renderer),
+        Check("loads image and PDF fixture pages", 2, lambda i: i.probes.get("document", False)),
+        Check("renders PDF pages locally", 3, lambda i: i.probes.get("document", False) and _has_pdf_renderer(i)),
         Check("limits or selects document pages", 1, _has_page_picker),
-        Check("implements build_mesh", 2, lambda i: i.has_implementation("build_mesh") and _has_primitive_meshes(i)),
+        Check("builds box and cylinder meshes", 2, lambda i: i.probes.get("primitive_mesh", False) and _has_primitive_meshes(i)),
         Check("shows an interactive Plotly 3D view", 2, lambda i: i.contains_any("plotly", "graph_objects") and i.contains_any("mesh3d", "scatter3d")),
     ),
     "ai_fallback": (
         Check("accepts env and password API keys", 2, _has_ai_key_input),
         Check("uses the OpenAI client", 2, lambda i: i.contains_any("from openai", "import openai") and i.contains_any("openai(", "openai.")),
         Check("requests a structured response", 2, _has_structured_ai_response),
-        Check("validates the returned scene", 2, _has_scene_validation),
+        Check("validates the returned scene", 2, lambda i: i.probes.get("scene_rejection", False) and _has_scene_validation(i)),
         Check("falls back to local reconstruction", 2, lambda i: i.contains_any("fallback", "fall back") and i.has_implementation("reconstruct_local")),
     ),
     "export": (
-        Check("implements export_stl", 2, lambda i: i.has_implementation("export_stl")),
-        Check("serialises an STL payload", 1, lambda i: i.contains_all("export_stl", "stl")),
+        Check("exports a non-empty STL payload", 2, lambda i: i.probes.get("stl_export", False)),
+        Check("serialises an STL payload", 1, lambda i: i.probes.get("stl_export", False) and i.contains_all("export_stl", "stl")),
         Check("downloads STL", 1, lambda i: i.contains_any("download_button", "download") and "stl" in i.source),
         Check("downloads normalised scene JSON", 1, lambda i: i.contains_any("download_button", "download") and i.contains_any("json.dumps", "to_json")),
     ),
@@ -273,7 +380,7 @@ def _run_tests(workspace: Path) -> tuple[bool, str | None]:
         return False, "Generated application has no tests directory"
     try:
         result = subprocess.run(
-            [sys.executable, "-m", "pytest", "-q"],
+            [str(_workspace_python(workspace)), "-m", "pytest", "-q"],
             cwd=workspace,
             capture_output=True,
             text=True,
@@ -289,6 +396,47 @@ def _run_tests(workspace: Path) -> tuple[bool, str | None]:
     detail = (result.stdout or result.stderr).strip().splitlines()
     suffix = f": {detail[-1]}" if detail else ""
     return False, f"Generated application tests failed{suffix}"
+
+
+def _workspace_python(workspace: Path) -> Path:
+    candidates = (
+        workspace / ".venv" / "bin" / "python",
+        workspace / "venv" / "bin" / "python",
+        workspace / ".venv" / "Scripts" / "python.exe",
+        workspace / "venv" / "Scripts" / "python.exe",
+    )
+    return next((path for path in candidates if path.is_file()), Path(sys.executable))
+
+
+def _run_behavior_probes(workspace: Path) -> dict[str, bool]:
+    probe = Path(__file__).with_name("probe.py")
+    fixture = Path(__file__).with_name("fixtures") / "plate_with_hole" / "input"
+    try:
+        result = subprocess.run(
+            [
+                str(_workspace_python(workspace)),
+                str(probe),
+                "--workspace",
+                str(workspace),
+                "--fixture",
+                str(fixture),
+            ],
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    for line in reversed(result.stdout.splitlines()):
+        if line.startswith("CAD_PROBE="):
+            try:
+                payload = json.loads(line.removeprefix("CAD_PROBE="))
+            except json.JSONDecodeError:
+                return {}
+            return {str(key): value is True for key, value in payload.items()}
+    return {}
 
 
 def evaluate(workspace: Path) -> dict[str, object]:
@@ -319,6 +467,19 @@ def evaluate(workspace: Path) -> dict[str, object]:
 
     if inspection.parse_errors:
         notes.append("Python parse errors: " + "; ".join(inspection.parse_errors))
+    failed_probes = sorted(
+        name
+        for name in (
+            "document",
+            "local_reconstruction",
+            "primitive_mesh",
+            "scene_rejection",
+            "stl_export",
+        )
+        if not inspection.probes.get(name, False)
+    )
+    if failed_probes:
+        notes.append("Behavior probes failed: " + ", ".join(failed_probes))
     if test_result is None:
         test_result = _run_tests(workspace)
     if test_result[1]:

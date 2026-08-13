@@ -8,7 +8,6 @@ from .config import build_run_spec, load_config, load_pricing
 from .runner import run_spec
 from .workspace import prepare_workspace
 
-
 DEFAULT_CONFIG = Path("benchmark.yaml")
 
 

@@ -83,6 +83,12 @@ def _number(value: Any, name: str, *, positive: bool = False) -> float:
     return number
 
 
+def _string(value: Any, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} must be a non-empty string")
+    return value
+
+
 def _triple(value: Any, name: str, *, positive: bool = False) -> tuple[float, float, float]:
     if isinstance(value, (str, bytes)) or not isinstance(value, Sequence) or len(value) != 3:
         raise ValueError(f"{name} must contain exactly three numbers")
@@ -164,10 +170,11 @@ def scene_from_mapping(payload: Mapping[str, Any]) -> SceneSpec:
         if not isinstance(raw, Mapping):
             raise ValueError("Each component must be a JSON object")  # noqa: TRY004
         try:
-            kind = PrimitiveKind(str(raw["kind"]))
+            component_id = _string(raw["id"], "id")
+            kind = PrimitiveKind(_string(raw["kind"], "kind"))
             component = PrimitiveSpec(
-                id=str(raw["id"]),
-                label=str(raw.get("label", raw["id"])),
+                id=component_id,
+                label=_string(raw.get("label", component_id), "label"),
                 kind=kind,
                 center_mm=_triple(raw["center_mm"], "center_mm"),
                 rotation_deg=_triple(raw.get("rotation_deg", (0, 0, 0)), "rotation_deg"),
@@ -196,9 +203,9 @@ def scene_from_mapping(payload: Mapping[str, Any]) -> SceneSpec:
     if isinstance(raw_assumptions, (str, bytes)) or not isinstance(raw_assumptions, Sequence):
         raise ValueError("assumptions must be a list of strings")  # noqa: TRY004
     scene = SceneSpec(
-        units=str(candidate.get("units", "mm")),
+        units=_string(candidate.get("units", "mm"), "units"),
         components=tuple(components),
-        assumptions=tuple(str(item) for item in raw_assumptions),
+        assumptions=tuple(_string(item, "assumption") for item in raw_assumptions),
         confidence=_number(candidate.get("confidence", 0.0), "confidence"),
     )
     validate_scene(scene)

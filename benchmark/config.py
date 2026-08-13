@@ -8,7 +8,6 @@ import yaml
 from .models import RunSpec
 from .pricing import Pricing
 
-
 REQUIRED_KEYS = {
     "task_id",
     "task_prompt",
