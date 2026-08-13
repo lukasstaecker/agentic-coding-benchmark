@@ -69,6 +69,36 @@ echo '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":2}}'
     assert record.estimated_usd == 0.000012
 
 
+def test_run_spec_does_not_combine_approve_for_me_with_sandbox(
+    tmp_path: Path, monkeypatch
+) -> None:
+    codex = tmp_path / "flag-checking-codex"
+    codex.write_text(
+        """#!/bin/sh
+if [ "$1" = "--version" ]; then
+    echo "codex-test 1.0"
+    exit 0
+fi
+for argument in "$@"; do
+    if [ "$argument" = "--sandbox" ]; then
+        echo "--sandbox cannot be combined with --approve-for-me" >&2
+        exit 2
+    fi
+done
+echo '{"type":"thread.started","thread_id":"root"}'
+echo '{"type":"turn.completed","usage":{"input_tokens":1}}'
+""",
+        encoding="utf-8",
+    )
+    codex.chmod(0o755)
+    monkeypatch.setenv("CODEX_BIN", str(codex))
+
+    record = run_spec(_spec(tmp_path), Pricing(1, 1, 1, 1))
+
+    assert record.exit_status == "completed"
+    assert not record.warnings
+
+
 def test_run_spec_fails_when_root_usage_is_invalid(tmp_path: Path, monkeypatch) -> None:
     codex = tmp_path / "fake-codex"
     codex.write_text(
