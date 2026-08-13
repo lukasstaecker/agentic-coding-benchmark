@@ -1,0 +1,10 @@
+{
+  "schema_version": 1, "run_id": "demo-subagents", "events": [
+    {"sequence": 1, "lane": "main", "kind": "thread", "label": "Started coding run", "status": "started"},
+    {"sequence": 2, "lane": "geometry", "kind": "advice", "label": "Reviewed contour and extrusion approach", "status": "completed"},
+    {"sequence": 3, "lane": "ux", "kind": "advice", "label": "Reviewed interaction hierarchy", "status": "completed"},
+    {"sequence": 4, "lane": "qa", "kind": "advice", "label": "Reviewed safety and test risks", "status": "completed"},
+    {"sequence": 5, "lane": "main", "kind": "file_change", "label": "Integrated adviser recommendations", "status": "completed"},
+    {"sequence": 6, "lane": "main", "kind": "command", "label": "Ran full validation suite", "status": "completed"}
+  ]
+}

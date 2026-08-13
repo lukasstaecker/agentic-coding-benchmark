@@ -7,7 +7,6 @@ import subprocess
 import time
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 
 from .events import aggregate_thread_usage, load_thread_usages, parse_jsonl
 from .models import RunRecord, RunSpec

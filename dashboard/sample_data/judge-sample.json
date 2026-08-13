@@ -1,0 +1,21 @@
+{
+  "schema_version": 1, "rubric_version": "cad-app-judge-v1", "prompt_version": "sample",
+  "model": "gpt-5.6-sol", "reasoning_effort": "medium", "attempt_count": 1,
+  "generated_at": "2026-08-13T09:00:00Z", "response_id": "sample-response",
+  "usage": {"input_tokens": 12500, "cached_input_tokens": 0, "output_tokens": 1200},
+  "estimated_usd": 0.0985,
+  "scores": [
+    {"run_id": "demo-vanilla", "anonymous_label": "A", "visual_polish": 9,
+      "workflow_clarity": 7, "reconstruction_plausibility": 6, "honest_limitations": 4,
+      "total": 26, "rationale": ["Clear core workflow with a functional viewer."],
+      "evidence_gaps": ["Multipage behavior is not shown."]},
+    {"run_id": "demo-skill", "anonymous_label": "B", "visual_polish": 14,
+      "workflow_clarity": 9, "reconstruction_plausibility": 9, "honest_limitations": 5,
+      "total": 37, "rationale": ["Strong hierarchy, plausible geometry, and explicit assumptions."],
+      "evidence_gaps": []},
+    {"run_id": "demo-subagents", "anonymous_label": "C", "visual_polish": 13,
+      "workflow_clarity": 8, "reconstruction_plausibility": 8, "honest_limitations": 5,
+      "total": 34, "rationale": ["Polished output and careful uncertainty handling."],
+      "evidence_gaps": ["STL import verification is not visible."]}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "schema_version": 1, "run_id": "demo-skill", "events": [
+    {"sequence": 1, "lane": "main", "kind": "thread", "label": "Started coding run", "status": "started"},
+    {"sequence": 2, "lane": "main", "kind": "skill", "label": "Loaded CAD app builder guidance", "status": "completed"},
+    {"sequence": 3, "lane": "main", "kind": "file_change", "label": "Built document and geometry pipeline", "status": "completed"},
+    {"sequence": 4, "lane": "main", "kind": "command", "label": "Validated STL round-trip", "status": "completed"},
+    {"sequence": 5, "lane": "main", "kind": "command", "label": "Launched headless Streamlit smoke test", "status": "completed"}
+  ]
+}

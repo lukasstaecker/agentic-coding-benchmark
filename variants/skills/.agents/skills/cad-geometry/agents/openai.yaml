@@ -1,0 +1,4 @@
+interface:
+  display_name: "CAD Geometry Reconstruction"
+  short_description: "Reconstruct validated 3D geometry from drawings"
+  default_prompt: "Use $cad-geometry to design and validate the drawing-to-3D geometry pipeline."
