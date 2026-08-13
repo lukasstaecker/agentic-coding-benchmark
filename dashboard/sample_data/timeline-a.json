@@ -1,0 +1,8 @@
+{
+  "schema_version": 1, "run_id": "demo-vanilla", "events": [
+    {"sequence": 1, "lane": "main", "kind": "thread", "label": "Started coding run", "status": "started"},
+    {"sequence": 2, "lane": "main", "kind": "command", "label": "Inspected starter contracts", "status": "completed"},
+    {"sequence": 3, "lane": "main", "kind": "file_change", "label": "Implemented local reconstruction", "status": "completed"},
+    {"sequence": 4, "lane": "main", "kind": "command", "label": "Ran application tests", "status": "completed"}
+  ]
+}

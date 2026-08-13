@@ -45,11 +45,13 @@ cd agentic-coding-benchmark
 git switch -c codex/variants-demo
 ```
 
-Own `variants/`, `dashboard/`, and demo assets. Keep the skill instruction-only. Preserve exactly three read-only advisers for the subagent variant. Extend the dashboard with Pareto highlighting, score breakdowns, accelerated event replay, and blind A/B/C reveal. Prepare offline screenshots and the six-minute presentation.
+Own `variants/`, `dashboard/`, and demo assets. Keep the skill instruction-only. Preserve exactly three read-only advisers for the subagent variant. The dashboard joins immutable run records with sanitized timeline and blind LLM-judge sidecars. Prepare offline screenshots and the six-minute presentation.
 
 Acceptance:
 
 ```bash
+python -m pytest dashboard/tests
+python -m dashboard.judge --manifest dashboard/sample_data/judge-manifest.json --dry-run
 streamlit run dashboard/app.py
 ```
 
