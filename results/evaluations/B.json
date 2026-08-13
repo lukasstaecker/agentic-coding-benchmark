@@ -1,0 +1,63 @@
+{
+  "automated_score": 52.0,
+  "automated_max": 60.0,
+  "human_score": 0.0,
+  "human_max": 40.0,
+  "categories": {
+    "startup_upload": 10.0,
+    "local_geometry": 15.0,
+    "document_scene": 10.0,
+    "ai_fallback": 4.0,
+    "export": 5.0,
+    "safety_quality": 8.0
+  },
+  "checks": {
+    "startup_upload": {
+      "app.py starts in Streamlit": true,
+      "uses Streamlit": true,
+      "provides a file uploader": true,
+      "accepts PNG, JPEG, and PDF": true,
+      "enforces a 20 MB upload limit": true,
+      "offers PDF page selection": true
+    },
+    "local_geometry": {
+      "reconstructs the synthetic fixture": true,
+      "uses OpenCV contours": true,
+      "thresholds a grayscale image": true,
+      "handles contour hierarchy or holes": true,
+      "extrudes the detected profile": true,
+      "exposes reference scale and depth": true
+    },
+    "document_scene": {
+      "loads image and PDF fixture pages": true,
+      "renders PDF pages locally": true,
+      "limits or selects document pages": true,
+      "builds box and cylinder meshes": true,
+      "shows an interactive Plotly 3D view": true
+    },
+    "ai_fallback": {
+      "accepts env and password API keys": true,
+      "uses the OpenAI client": true,
+      "requests a structured response": false,
+      "validates the returned scene": false,
+      "falls back to local reconstruction": false
+    },
+    "export": {
+      "exports a non-empty STL payload": true,
+      "serialises an STL payload": true,
+      "downloads STL": true,
+      "downloads normalised scene JSON": true
+    },
+    "safety_quality": {
+      "does not execute generated code or shell commands": true,
+      "does not directly display API keys": true,
+      "documents truthful startup and best-effort behaviour": true,
+      "contains generated-application tests": true,
+      "covers PDF, local, AI failures, and export in tests": false,
+      "generated-application tests pass": true
+    }
+  },
+  "notes": [
+    "Behavior probes failed: scene_rejection"
+  ]
+}
