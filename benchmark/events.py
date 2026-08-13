@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from .models import TokenUsage
 
@@ -52,6 +53,8 @@ class ParsedEvents:
     command_count: int = 0
     file_change_count: int = 0
     warnings: list[str] = field(default_factory=list)
+    error_messages: list[str] = field(default_factory=list)
+    turn_failed: bool = False
     completed_turn_count: int = 0
 
 
@@ -94,6 +97,21 @@ def parse_jsonl(lines: Iterable[str]) -> ParsedEvents:
                 event.get("usage"), line_number, parsed.warnings
             )
             parsed.completed_turn_count += 1
+        elif event_type in {"error", "turn.failed"}:
+            if event_type == "turn.failed":
+                parsed.turn_failed = True
+            message = event.get("message")
+            if not isinstance(message, str):
+                error = event.get("error")
+                if isinstance(error, str):
+                    message = error
+                elif isinstance(error, dict):
+                    message = error.get("message")
+            if isinstance(message, str) and message.strip():
+                parsed.error_messages.append(message.strip())
+                parsed.warnings.append(f"Codex {event_type}: {message.strip()}")
+            else:
+                parsed.warnings.append(f"Codex {event_type} without a message")
         elif event_type in {"item.started", "item.completed"}:
             item = event.get("item") or {}
             if not isinstance(item, dict):
@@ -136,3 +154,122 @@ def aggregate_thread_usage(usages: dict[str, TokenUsage]) -> TokenUsage:
     for usage in usages.values():
         total = total + usage
     return total
+
+
+def _receiver_thread_ids(value: object) -> set[str]:
+    if isinstance(value, dict):
+        receiver_ids = value.get("receiver_thread_ids")
+        found = (
+            {thread_id for thread_id in receiver_ids if isinstance(thread_id, str)}
+            if isinstance(receiver_ids, list)
+            else set()
+        )
+        for nested in value.values():
+            found.update(_receiver_thread_ids(nested))
+        return found
+    if isinstance(value, list):
+        found: set[str] = set()
+        for nested in value:
+            found.update(_receiver_thread_ids(nested))
+        return found
+    return set()
+
+
+def parse_rollout(
+    lines: Iterable[str],
+) -> tuple[TokenUsage | None, set[str], list[str]]:
+    """Return final cumulative usage and spawned children from a rollout."""
+    usage = None
+    child_thread_ids: set[str] = set()
+    warnings: list[str] = []
+    for line_number, raw in enumerate(lines, start=1):
+        try:
+            event = json.loads(raw)
+        except json.JSONDecodeError:
+            warnings.append(f"Malformed rollout JSONL at line {line_number}")
+            usage = None
+            continue
+        child_thread_ids.update(_receiver_thread_ids(event))
+        if not isinstance(event, dict) or event.get("type") != "event_msg":
+            continue
+        payload = event.get("payload")
+        if not isinstance(payload, dict) or payload.get("type") != "token_count":
+            continue
+        info = payload.get("info")
+        if not isinstance(info, dict):
+            continue
+        total = info.get("total_token_usage")
+        if not isinstance(total, dict):
+            continue
+        warning_count = len(warnings)
+        parsed_usage = _parse_usage(total, line_number, warnings)
+        if len(warnings) == warning_count:
+            usage = parsed_usage
+        else:
+            usage = None
+    return usage, child_thread_ids, warnings
+
+
+def parse_rollout_usage(lines: Iterable[str]) -> TokenUsage | None:
+    """Return the last cumulative usage total from a Codex rollout."""
+    usage, _, _ = parse_rollout(lines)
+    return usage
+
+
+def load_thread_usages(
+    codex_home: Path,
+    thread_ids: Iterable[str],
+    *,
+    usage_optional_ids: Iterable[str] = (),
+) -> tuple[dict[str, TokenUsage], set[str], list[str]]:
+    """Load final usage recursively for child and descendant threads."""
+    usages: dict[str, TokenUsage] = {}
+    discovered = set(thread_ids)
+    usage_optional = set(usage_optional_ids)
+    warnings: list[str] = []
+    if not discovered:
+        return usages, discovered, warnings
+    search_roots = (codex_home / "sessions", codex_home / "archived_sessions")
+    rollout_paths: list[Path] = []
+    for root in search_roots:
+        if not root.exists():
+            continue
+        try:
+            rollout_paths.extend(root.rglob("rollout-*.jsonl"))
+        except OSError as error:
+            warnings.append(f"Could not search {root} for child telemetry: {error}")
+
+    pending = sorted(discovered)
+    processed: set[str] = set()
+    while pending:
+        thread_id = pending.pop(0)
+        if thread_id in processed:
+            continue
+        processed.add(thread_id)
+        candidates = [path for path in rollout_paths if path.stem.endswith(thread_id)]
+        if not candidates:
+            if thread_id not in usage_optional:
+                warnings.append(f"Missing usage telemetry for child thread {thread_id}")
+            continue
+        descendants: set[str] = set()
+        try:
+            path = max(candidates, key=lambda candidate: candidate.stat().st_mtime_ns)
+            with path.open(encoding="utf-8") as handle:
+                usage, descendants, rollout_warnings = parse_rollout(handle)
+        except (OSError, UnicodeError) as error:
+            warnings.append(
+                f"Could not read usage for child thread {thread_id}: {error}"
+            )
+            continue
+        warnings.extend(
+            f"Child thread {thread_id}: {warning}" for warning in rollout_warnings
+        )
+        if usage is None:
+            if thread_id not in usage_optional:
+                warnings.append(f"Missing usage telemetry for child thread {thread_id}")
+        else:
+            usages[thread_id] = usage
+        new_descendants = descendants - discovered
+        discovered.update(new_descendants)
+        pending.extend(sorted(new_descendants))
+    return usages, discovered, warnings

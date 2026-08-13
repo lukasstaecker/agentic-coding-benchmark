@@ -35,6 +35,34 @@ python -m benchmark.cli run-all
 python -m benchmark.cli summarize
 ```
 
+To run with a different Codex model, add model-specific rates to the optional
+`pricing.models` mapping in `benchmark.yaml`, then override the configured default:
+
+```yaml
+pricing:
+  per_million_tokens:  # Rates for the default `model`.
+    input: 2.50
+    cached_input: 0.25
+    cache_write_input: 3.125
+    output: 15.00
+  models:
+    another-model:
+      per_million_tokens:
+        input: 0.00
+        cached_input: 0.00
+        cache_write_input: 0.00
+        output: 0.00
+```
+
+```bash
+python -m benchmark.cli run --variant vanilla --model another-model
+python -m benchmark.cli run-all --model another-model
+python -m benchmark.cli summarize --model another-model
+```
+
+Use the actual rates for the selected model. The CLI rejects alternate models
+without a pricing entry so estimated costs cannot silently use the wrong rates.
+
 `run` invokes the locally installed `codex` executable. Raw run data stays in the ignored `runs/` directory. Only sanitized summaries and screenshots belong in `results/`.
 
 ## Team handoff

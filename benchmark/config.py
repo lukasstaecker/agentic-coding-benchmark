@@ -30,7 +30,9 @@ def load_config(path: Path) -> dict[str, Any]:
     return config
 
 
-def build_run_spec(config_path: Path, variant: str) -> RunSpec:
+def build_run_spec(
+    config_path: Path, variant: str, *, model: str | None = None
+) -> RunSpec:
     config = load_config(config_path)
     variants = config["variants"]
     if variant not in variants:
@@ -40,7 +42,7 @@ def build_run_spec(config_path: Path, variant: str) -> RunSpec:
     return RunSpec(
         task_id=config["task_id"],
         variant=variant,
-        model=config["model"],
+        model=model or config["model"],
         reasoning_effort=config["reasoning_effort"],
         timeout_minutes=int(config["timeout_minutes"]),
         task_prompt=root / config["task_prompt"],
@@ -53,8 +55,22 @@ def build_run_spec(config_path: Path, variant: str) -> RunSpec:
     )
 
 
-def load_pricing(config_path: Path) -> Pricing:
-    rates = load_config(config_path)["pricing"]["per_million_tokens"]
+def load_pricing(config_path: Path, *, model: str | None = None) -> Pricing:
+    config = load_config(config_path)
+    pricing_config = config["pricing"]
+    configured_model = config["model"]
+    selected_model = model or configured_model
+    if selected_model == configured_model:
+        rates = pricing_config["per_million_tokens"]
+    else:
+        model_pricing = pricing_config.get("models", {}).get(selected_model)
+        if not isinstance(model_pricing, dict):
+            raise ValueError(f"Missing pricing for model: {selected_model}")
+        rates = model_pricing.get("per_million_tokens")
+        if not isinstance(rates, dict):
+            raise ValueError(
+                f"Missing per-million-token rates for model: {selected_model}"
+            )
     return Pricing(
         input_per_million=float(rates["input"]),
         cached_input_per_million=float(rates["cached_input"]),

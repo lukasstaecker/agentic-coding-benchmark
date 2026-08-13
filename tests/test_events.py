@@ -1,4 +1,9 @@
-from benchmark.events import aggregate_thread_usage, parse_jsonl
+from benchmark.events import (
+    aggregate_thread_usage,
+    load_thread_usages,
+    parse_jsonl,
+    parse_rollout_usage,
+)
 from benchmark.models import TokenUsage
 
 
@@ -118,6 +123,52 @@ def test_parse_jsonl_warns_for_missing_terminal_events() -> None:
     ]
 
 
+def test_parse_jsonl_collects_error_event_messages() -> None:
+    parsed = parse_jsonl(
+        [
+            '{"type":"thread.started","thread_id":"root"}',
+            '{"type":"error","message":"Temporary failure in name resolution"}',
+            '{"type":"turn.failed","error":{"message":"Status 429"}}',
+            '{"type":"error","error":"Model not found"}',
+        ]
+    )
+
+    assert parsed.error_messages == [
+        "Temporary failure in name resolution",
+        "Status 429",
+        "Model not found",
+    ]
+    assert parsed.turn_failed
+    assert parsed.warnings == [
+        "Codex error: Temporary failure in name resolution",
+        "Codex turn.failed: Status 429",
+        "Codex error: Model not found",
+        "Missing turn.completed event",
+    ]
+
+
+def test_invalid_final_rollout_usage_does_not_reuse_older_total() -> None:
+    usage = parse_rollout_usage(
+        [
+            '{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":7}}}}',
+            '{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":-1}}}}',
+        ]
+    )
+
+    assert usage is None
+
+
+def test_malformed_final_rollout_line_invalidates_older_total() -> None:
+    usage = parse_rollout_usage(
+        [
+            '{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":7}}}}',
+            "not-json",
+        ]
+    )
+
+    assert usage is None
+
+
 def test_turn_usage_discovers_child_thread() -> None:
     parsed = parse_jsonl(
         [
@@ -128,3 +179,92 @@ def test_turn_usage_discovers_child_thread() -> None:
 
     assert parsed.child_thread_ids == {"child"}
     assert parsed.usage.input_tokens == 5
+
+
+def test_parse_rollout_usage_uses_last_cumulative_total() -> None:
+    lines = [
+        '{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":5,"output_tokens":1}}}}',
+        "not-json",
+        '{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":8,"output_tokens":2}}}}',
+    ]
+
+    usage = parse_rollout_usage(lines)
+
+    assert usage == TokenUsage(input_tokens=8, output_tokens=2)
+
+
+def test_load_thread_usages_reads_child_rollout(tmp_path) -> None:
+    rollout_dir = tmp_path / "sessions" / "2026" / "08" / "13"
+    rollout_dir.mkdir(parents=True)
+    (rollout_dir / "rollout-2026-08-13-child.jsonl").write_text(
+        '{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":7,"output_tokens":3}}}}\n',
+        encoding="utf-8",
+    )
+
+    usages, discovered, warnings = load_thread_usages(tmp_path, ["child", "missing"])
+
+    assert usages == {"child": TokenUsage(input_tokens=7, output_tokens=3)}
+    assert discovered == {"child", "missing"}
+    assert warnings == ["Missing usage telemetry for child thread missing"]
+
+
+def test_load_thread_usages_recurses_into_descendants(tmp_path) -> None:
+    rollout_dir = tmp_path / "sessions" / "2026" / "08" / "13"
+    rollout_dir.mkdir(parents=True)
+    (rollout_dir / "rollout-parent.jsonl").write_text(
+        '{"receiver_thread_ids":["grandchild"]}\n'
+        '{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":7}}}}',
+        encoding="utf-8",
+    )
+    (rollout_dir / "rollout-grandchild.jsonl").write_text(
+        '{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":3}}}}',
+        encoding="utf-8",
+    )
+
+    usages, discovered, warnings = load_thread_usages(tmp_path, ["parent"])
+
+    assert usages == {
+        "parent": TokenUsage(input_tokens=7),
+        "grandchild": TokenUsage(input_tokens=3),
+    }
+    assert discovered == {"parent", "grandchild"}
+    assert warnings == []
+
+
+def test_load_thread_usages_skips_search_when_no_children(tmp_path) -> None:
+    inaccessible = tmp_path / "sessions"
+    inaccessible.write_text("not a directory", encoding="utf-8")
+
+    usages, discovered, warnings = load_thread_usages(tmp_path, [])
+
+    assert usages == {}
+    assert discovered == set()
+    assert warnings == []
+
+
+def test_load_thread_usages_warns_for_invalid_token_values(tmp_path) -> None:
+    rollout_dir = tmp_path / "sessions"
+    rollout_dir.mkdir()
+    (rollout_dir / "rollout-child.jsonl").write_text(
+        '{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":-1,"output_tokens":true}}}}',
+        encoding="utf-8",
+    )
+
+    usages, _, warnings = load_thread_usages(tmp_path, ["child"])
+
+    assert usages == {}
+    assert warnings == [
+        "Child thread child: Invalid input_tokens at line 1: expected a non-negative integer",
+        "Child thread child: Invalid output_tokens at line 1: expected a non-negative integer",
+        "Missing usage telemetry for child thread child",
+    ]
+
+
+def test_load_thread_usages_allows_inline_usage_without_rollout(tmp_path) -> None:
+    usages, discovered, warnings = load_thread_usages(
+        tmp_path, ["child"], usage_optional_ids=["child"]
+    )
+
+    assert usages == {}
+    assert discovered == {"child"}
+    assert warnings == []

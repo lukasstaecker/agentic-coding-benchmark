@@ -26,7 +26,17 @@ def _config(tmp_path: Path) -> Path:
                 "cached_input": 1,
                 "cache_write_input": 1,
                 "output": 1,
-            }
+            },
+            "models": {
+                "alternate-model": {
+                    "per_million_tokens": {
+                        "input": 2,
+                        "cached_input": 2,
+                        "cache_write_input": 2,
+                        "output": 2,
+                    }
+                }
+            },
         },
         "variants": {
             "vanilla": {"overlay": "vanilla"},
@@ -80,6 +90,50 @@ def test_run_returns_status_code(
     assert result == expected
 
 
+def test_run_uses_model_override_and_its_pricing(tmp_path: Path, monkeypatch) -> None:
+    config = _config(tmp_path)
+    captured = {}
+
+    def fake_run(spec, pricing):
+        captured["model"] = spec.model
+        captured["input_rate"] = pricing.input_per_million
+        return SimpleNamespace(exit_status="completed", to_dict=dict)
+
+    monkeypatch.setattr(cli, "run_spec", fake_run)
+
+    result = cli.main(
+        [
+            "--config",
+            str(config),
+            "run",
+            "--variant",
+            "vanilla",
+            "--model",
+            "alternate-model",
+        ]
+    )
+
+    assert result == 0
+    assert captured == {"model": "alternate-model", "input_rate": 2.0}
+
+
+def test_run_rejects_model_without_pricing(tmp_path: Path) -> None:
+    config = _config(tmp_path)
+
+    with pytest.raises(ValueError, match="Missing pricing for model: unknown-model"):
+        cli.main(
+            [
+                "--config",
+                str(config),
+                "run",
+                "--variant",
+                "vanilla",
+                "--model",
+                "unknown-model",
+            ]
+        )
+
+
 def test_run_all_continues_after_failed_record(tmp_path: Path, monkeypatch) -> None:
     config = _config(tmp_path)
     called = []
@@ -110,13 +164,45 @@ def test_summarize_handles_zero_and_multiple_records(tmp_path: Path, capsys) -> 
         run_dir = tmp_path / "runs" / run_id
         run_dir.mkdir(parents=True)
         (run_dir / "record.json").write_text(
-            json.dumps({"run_id": run_id, "status": status}), encoding="utf-8"
+            json.dumps({"run_id": run_id, "status": status, "model": "test-model"}),
+            encoding="utf-8",
         )
 
     assert cli.main(["--config", str(config), "summarize"]) == 0
     assert json.loads(capsys.readouterr().out) == [
-        {"run_id": "run-a", "status": "completed"},
-        {"run_id": "run-b", "status": "failed"},
+        {"run_id": "run-a", "status": "completed", "model": "test-model"},
+        {"run_id": "run-b", "status": "failed", "model": "test-model"},
+    ]
+
+
+def test_summarize_filters_records_by_model(tmp_path: Path, capsys) -> None:
+    config = _config(tmp_path)
+    for model in ("test-model", "alternate-model"):
+        run_dir = tmp_path / "runs" / model
+        run_dir.mkdir(parents=True)
+        (run_dir / "record.json").write_text(
+            json.dumps({"run_id": model, "model": model}), encoding="utf-8"
+        )
+
+    assert cli.main(["--config", str(config), "summarize"]) == 0
+    assert json.loads(capsys.readouterr().out) == [
+        {"run_id": "test-model", "model": "test-model"}
+    ]
+
+    assert (
+        cli.main(
+            [
+                "--config",
+                str(config),
+                "summarize",
+                "--model",
+                "alternate-model",
+            ]
+        )
+        == 0
+    )
+    assert json.loads(capsys.readouterr().out) == [
+        {"run_id": "alternate-model", "model": "alternate-model"}
     ]
 
 

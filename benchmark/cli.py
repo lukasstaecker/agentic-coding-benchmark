@@ -27,9 +27,12 @@ def _parser() -> argparse.ArgumentParser:
 
     run = commands.add_parser("run")
     run.add_argument("--variant", required=True)
+    run.add_argument("--model")
 
-    commands.add_parser("run-all")
-    commands.add_parser("summarize")
+    run_all = commands.add_parser("run-all")
+    run_all.add_argument("--model")
+    summarize = commands.add_parser("summarize")
+    summarize.add_argument("--model")
     return parser
 
 
@@ -51,23 +54,22 @@ def main(argv: list[str] | None = None) -> int:
         print(prepare_workspace(spec, destination, force=args.force))
         return 0
     if args.command == "run":
-        record = run_spec(
-            build_run_spec(config_path, args.variant), load_pricing(config_path)
-        )
+        spec = build_run_spec(config_path, args.variant, model=args.model)
+        record = run_spec(spec, load_pricing(config_path, model=spec.model))
         print(json.dumps(record.to_dict(), indent=2))
         return 0 if record.exit_status == "completed" else 1
     if args.command == "run-all":
         exit_code = 0
         for variant in config["variants"]:
-            record = run_spec(
-                build_run_spec(config_path, variant), load_pricing(config_path)
-            )
+            spec = build_run_spec(config_path, variant, model=args.model)
+            record = run_spec(spec, load_pricing(config_path, model=spec.model))
             print(json.dumps(record.to_dict()))
             exit_code = max(exit_code, 0 if record.exit_status == "completed" else 1)
         return exit_code
     if args.command == "summarize":
         records = []
         invalid_records = 0
+        selected_model = args.model or config["model"]
         results_dir = config_path.parent.resolve() / config["results_dir"]
         for path in sorted(results_dir.glob("*/record.json")):
             try:
@@ -82,6 +84,8 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 invalid_records += 1
+                continue
+            if record.get("model") != selected_model:
                 continue
             records.append(record)
         print(json.dumps(records, indent=2))

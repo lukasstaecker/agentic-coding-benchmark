@@ -7,8 +7,9 @@ import subprocess
 import time
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 
-from .events import parse_jsonl
+from .events import aggregate_thread_usage, load_thread_usages, parse_jsonl
 from .models import RunRecord, RunSpec
 from .pricing import Pricing, estimate_cost
 from .workspace import prepare_workspace
@@ -68,6 +69,7 @@ CONNECTION_ERROR_PATTERNS = {
         "http 504",
     ),
 }
+PROCESS_TERMINATION_GRACE_SECONDS = 1.0
 
 
 def _connection_warning(stderr: str) -> str | None:
@@ -99,12 +101,29 @@ def _stop_process_group(process: subprocess.Popen[str]) -> None:
     """Stop the runner and any commands it spawned."""
     try:
         os.killpg(process.pid, signal.SIGTERM)
-        process.wait(timeout=5)
-    except (ProcessLookupError, subprocess.TimeoutExpired):
+    except ProcessLookupError:
+        return
+
+    deadline = time.monotonic() + PROCESS_TERMINATION_GRACE_SECONDS
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            break
+        except PermissionError:
+            pass
+        time.sleep(0.05)
+    else:
         try:
             os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (PermissionError, ProcessLookupError):
             pass
+
+    try:
+        process.wait(timeout=PROCESS_TERMINATION_GRACE_SECONDS)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
 
 
 def run_spec(spec: RunSpec, pricing: Pricing) -> RunRecord:
@@ -166,7 +185,17 @@ def run_spec(spec: RunSpec, pricing: Pricing) -> RunRecord:
             status = "timeout"
             warnings.append(f"Run exceeded {spec.timeout_minutes} minutes")
             _stop_process_group(process)
-            _, stderr = process.communicate()
+            try:
+                _, stderr = process.communicate(
+                    timeout=PROCESS_TERMINATION_GRACE_SECONDS
+                )
+            except subprocess.TimeoutExpired as error:
+                warnings.append("Timed out while draining Codex stderr")
+                stderr = error.stderr or ""
+                if isinstance(stderr, bytes):
+                    stderr = stderr.decode(errors="replace")
+                if process.stderr:
+                    process.stderr.close()
         except OSError as error:
             warnings.append(f"Could not start Codex: {error}")
 
@@ -180,6 +209,28 @@ def run_spec(spec: RunSpec, pricing: Pricing) -> RunRecord:
     with events_path.open(encoding="utf-8") as handle:
         parsed = parse_jsonl(handle)
     warnings.extend(parsed.warnings)
+    if parsed.turn_failed and status != "timeout":
+        status = "failed"
+    for error_message in parsed.error_messages:
+        connection_warning = _connection_warning(error_message)
+        if connection_warning and connection_warning not in warnings:
+            warnings.append(connection_warning)
+    codex_home = Path(
+        os.environ.get("CODEX_HOME", str(Path.home() / ".codex"))
+    ).expanduser()
+    child_usages, all_child_ids, child_warnings = load_thread_usages(
+        codex_home,
+        parsed.child_thread_ids,
+        usage_optional_ids=parsed.thread_usages.keys(),
+    )
+    warnings.extend(child_warnings)
+    external_usages = {
+        thread_id: child_usage
+        for thread_id, child_usage in child_usages.items()
+        if thread_id not in parsed.thread_usages
+    }
+    usage = parsed.usage + aggregate_thread_usage(external_usages)
+    all_child_ids.update(parsed.child_thread_ids)
     codex_version = _codex_version(codex)
     if codex_version == "unavailable":
         warnings.append("Could not determine Codex version")
@@ -194,12 +245,12 @@ def run_spec(spec: RunSpec, pricing: Pricing) -> RunRecord:
         duration_seconds=round(duration, 3),
         exit_status=status,
         root_thread_id=parsed.root_thread_id,
-        child_thread_ids=sorted(parsed.child_thread_ids),
-        usage=parsed.usage,
-        estimated_usd=estimate_cost(parsed.usage, pricing),
+        child_thread_ids=sorted(all_child_ids),
+        usage=usage,
+        estimated_usd=estimate_cost(usage, pricing),
         command_count=parsed.command_count,
         file_change_count=parsed.file_change_count,
-        subagent_count=len(parsed.child_thread_ids),
+        subagent_count=len(all_child_ids),
         artifact_paths={
             "workspace": str(workspace),
             "events": str(events_path),
