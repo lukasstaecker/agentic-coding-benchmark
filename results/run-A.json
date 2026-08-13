@@ -1,0 +1,90 @@
+{
+  "run_id": "20260813T125340Z-vanilla-e09cda",
+  "anonymous_label": "A",
+  "variant": "vanilla",
+  "codex_version": "codex-cli 0.147.0-alpha.6.6",
+  "model": "gpt-5.6-terra",
+  "reasoning_effort": "medium",
+  "start_time": "2026-08-13T12:53:40.137007+00:00",
+  "duration_seconds": 280.934,
+  "exit_status": "completed",
+  "root_thread_id": "019ffb2f-78d6-7150-b442-8fca2173d7ec",
+  "child_thread_ids": [],
+  "usage": {
+    "input_tokens": 540002,
+    "cached_input_tokens": 495360,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 11128,
+    "reasoning_output_tokens": 991
+  },
+  "estimated_usd": 0.402365,
+  "command_count": 10,
+  "file_change_count": 10,
+  "subagent_count": 0,
+  "evaluation": {
+    "automated_score": 54.0,
+    "automated_max": 60.0,
+    "human_score": 0.0,
+    "human_max": 40.0,
+    "categories": {
+      "startup_upload": 10.0,
+      "local_geometry": 15.0,
+      "document_scene": 10.0,
+      "ai_fallback": 6.0,
+      "export": 5.0,
+      "safety_quality": 8.0
+    },
+    "checks": {
+      "startup_upload": {
+        "app.py starts in Streamlit": true,
+        "uses Streamlit": true,
+        "provides a file uploader": true,
+        "accepts PNG, JPEG, and PDF": true,
+        "enforces a 20 MB upload limit": true,
+        "offers PDF page selection": true
+      },
+      "local_geometry": {
+        "reconstructs the synthetic fixture": true,
+        "uses OpenCV contours": true,
+        "thresholds a grayscale image": true,
+        "handles contour hierarchy or holes": true,
+        "extrudes the detected profile": true,
+        "exposes reference scale and depth": true
+      },
+      "document_scene": {
+        "loads image and PDF fixture pages": true,
+        "renders PDF pages locally": true,
+        "limits or selects document pages": true,
+        "builds box and cylinder meshes": true,
+        "shows an interactive Plotly 3D view": true
+      },
+      "ai_fallback": {
+        "accepts env and password API keys": true,
+        "uses the OpenAI client": true,
+        "requests a structured response": true,
+        "validates the returned scene": false,
+        "falls back to local reconstruction": false
+      },
+      "export": {
+        "exports a non-empty STL payload": true,
+        "serialises an STL payload": true,
+        "downloads STL": true,
+        "downloads normalised scene JSON": true
+      },
+      "safety_quality": {
+        "does not execute generated code or shell commands": true,
+        "does not directly display API keys": true,
+        "documents truthful startup and best-effort behaviour": true,
+        "contains generated-application tests": true,
+        "covers PDF, local, AI failures, and export in tests": false,
+        "generated-application tests pass": true
+      }
+    },
+    "notes": [
+      "Behavior probes failed: scene_rejection"
+    ]
+  },
+  "artifact_paths": {},
+  "warnings": [],
+  "total_quality": 54.0
+}
