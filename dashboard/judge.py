@@ -26,6 +26,7 @@ CACHED_INPUT_USD_PER_MILLION = 0.5
 OUTPUT_USD_PER_MILLION = 30.0
 ALLOWED_APP_KEYS = {"run_id", "anonymous_label", "screenshots", "automated_evaluation"}
 FORBIDDEN_KEYS = {"variant", "cost", "estimated_usd", "usage", "tokens", "subagents", "branch"}
+SCREENSHOT_ROLES = ("landing_upload", "synthetic_result", "kallax_result")
 
 SYSTEM_PROMPT = """You are a blind product-quality judge for three CAD-drawing-to-3D apps.
 Judge only the supplied evidence. Do not guess agent configuration, cost, or implementation effort.
@@ -52,7 +53,6 @@ JUDGE_OUTPUT_SCHEMA: dict[str, Any] = {
                 "type": "object",
                 "additionalProperties": False,
                 "properties": {
-                    "run_id": {"type": "string"},
                     "anonymous_label": {"type": "string"},
                     "visual_polish": {"type": "number", "minimum": 0, "maximum": 15},
                     "workflow_clarity": {"type": "number", "minimum": 0, "maximum": 10},
@@ -63,7 +63,7 @@ JUDGE_OUTPUT_SCHEMA: dict[str, Any] = {
                     "evidence_gaps": {"type": "array", "items": {"type": "string"}},
                 },
                 "required": [
-                    "run_id", "anonymous_label", *JUDGE_FIELDS, "total", "rationale", "evidence_gaps"
+                    "anonymous_label", *JUDGE_FIELDS, "total", "rationale", "evidence_gaps"
                 ],
             },
         }
@@ -73,7 +73,12 @@ JUDGE_OUTPUT_SCHEMA: dict[str, Any] = {
 
 
 def prompt_version() -> str:
-    return hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest()
+    versioned_prompt = {
+        "system_prompt": SYSTEM_PROMPT,
+        "output_schema": JUDGE_OUTPUT_SCHEMA,
+        "screenshot_roles": SCREENSHOT_ROLES,
+    }
+    return hashlib.sha256(json.dumps(versioned_prompt, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def calculate_judge_cost(usage: dict[str, int]) -> float:
@@ -124,6 +129,7 @@ def load_evidence(manifest_path: Path) -> tuple[list[dict[str, Any]], list[str]]
             "run_id": str(raw_app["run_id"]),
             "anonymous_label": str(raw_app["anonymous_label"]),
             "screenshots": [],
+            "evidence_gaps": [],
         }
         screenshots = raw_app.get("screenshots", [])
         if not isinstance(screenshots, list) or len(screenshots) != 3:
@@ -136,13 +142,16 @@ def load_evidence(manifest_path: Path) -> tuple[list[dict[str, Any]], list[str]]
             "categories": evaluation.get("categories", {}),
             "notes": evaluation.get("notes", []),
         }
-        for screenshot in screenshots:
+        for role, screenshot in zip(SCREENSHOT_ROLES, screenshots, strict=True):
             path = (manifest_path.parent / str(screenshot)).resolve()
             if path.is_file():
-                app["screenshots"].append(path)
+                app["screenshots"].append({"role": role, "path": path})
             else:
-                gaps.append(f"{app['anonymous_label']}: missing {screenshot}")
+                gap = f"Missing expected screenshot: {role}"
+                app["evidence_gaps"].append(gap)
+                gaps.append(f"{app['anonymous_label']}: {gap}")
         _assert_blind(app["automated_evaluation"])
+        _assert_blind(app["anonymous_label"])
         evidence.append(app)
     labels = [app["anonymous_label"] for app in evidence]
     if len(labels) != len(set(labels)):
@@ -154,12 +163,20 @@ def build_request(evidence: list[dict[str, Any]]) -> dict[str, Any]:
     content: list[dict[str, Any]] = [{"type": "input_text", "text": SYSTEM_PROMPT}]
     for app in evidence:
         summary = {
-            "run_id": app["run_id"],
             "anonymous_label": app["anonymous_label"],
             "automated_evaluation": app["automated_evaluation"],
+            "evidence_gaps": app.get("evidence_gaps", []),
         }
         content.append({"type": "input_text", "text": json.dumps(summary, sort_keys=True)})
-        for path in app["screenshots"]:
+        for screenshot in app["screenshots"]:
+            role = screenshot["role"]
+            path = screenshot["path"]
+            content.append(
+                {
+                    "type": "input_text",
+                    "text": f"App {app['anonymous_label']} screenshot role: {role}",
+                }
+            )
             mime = mimetypes.guess_type(path.name)[0] or "image/png"
             encoded = base64.b64encode(path.read_bytes()).decode("ascii")
             content.append(
@@ -235,6 +252,23 @@ def run_judge(
             time.sleep(1)
     judged = json.loads(_response_text(response))
     usage = _usage(response)
+    raw_scores = judged.get("scores", [])
+    expected_labels = {app["anonymous_label"]: app for app in evidence}
+    actual_labels = [str(score.get("anonymous_label", "")) for score in raw_scores]
+    if set(actual_labels) != set(expected_labels) or len(actual_labels) != len(set(actual_labels)):
+        raise ValueError("Judge response did not score every anonymous app exactly once")
+    scores = []
+    for score in raw_scores:
+        app = expected_labels[score["anonymous_label"]]
+        known_gaps = app.get("evidence_gaps", [])
+        model_gaps = score.get("evidence_gaps", [])
+        scores.append(
+            {
+                **score,
+                "run_id": app["run_id"],
+                "evidence_gaps": list(dict.fromkeys([*known_gaps, *model_gaps])),
+            }
+        )
     record = {
         "schema_version": 1,
         "rubric_version": RUBRIC_VERSION,
@@ -246,16 +280,9 @@ def run_judge(
         "response_id": str(response.get("id", "")),
         "usage": usage,
         "estimated_usd": calculate_judge_cost(usage),
-        "scores": judged.get("scores", []),
+        "scores": scores,
     }
     JudgeRecord.from_dict(record)
-    expected = {app["run_id"] for app in evidence}
-    actual = {score["run_id"] for score in record["scores"]}
-    if expected != actual:
-        raise ValueError("Judge response did not score every requested run exactly once")
-    expected_labels = {app["run_id"]: app["anonymous_label"] for app in evidence}
-    if any(expected_labels[item["run_id"]] != item["anonymous_label"] for item in record["scores"]):
-        raise ValueError("Judge response changed an anonymous label")
     return record
 
 
@@ -275,7 +302,6 @@ def main(argv: list[str] | None = None) -> int:
                 "prompt_version": prompt_version(),
                 "apps": [
                     {
-                        "run_id": app["run_id"],
                         "anonymous_label": app["anonymous_label"],
                         "screenshot_count": len(app["screenshots"]),
                     }

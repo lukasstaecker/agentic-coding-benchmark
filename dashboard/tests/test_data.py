@@ -50,7 +50,7 @@ def test_judge_score_overrides_legacy_human_score():
 
 def test_pareto_handles_dominance_ties_failures_and_zero_cost():
     rows = [
-        {"run_id": "free", "cost": 0, "quality": 50, "exit_status": "success"},
+        {"run_id": "free", "cost": 0, "quality": 50, "exit_status": "completed"},
         {"run_id": "better", "cost": 1, "quality": 80, "exit_status": "success"},
         {"run_id": "tie", "cost": 1, "quality": 80, "exit_status": "success"},
         {"run_id": "dominated", "cost": 2, "quality": 70, "exit_status": "success"},

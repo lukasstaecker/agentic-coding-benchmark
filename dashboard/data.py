@@ -100,15 +100,16 @@ def cache_share(record: dict[str, Any]) -> float:
 
 def pareto_run_ids(rows: Iterable[dict[str, Any]]) -> set[str]:
     points = list(rows)
+    successful_statuses = {"completed", "success", "sample"}
     efficient: set[str] = set()
     for candidate in points:
-        if candidate.get("exit_status") not in {"success", "sample"}:
+        if candidate.get("exit_status") not in successful_statuses:
             continue
         cost = float(candidate["cost"])
         quality = float(candidate["quality"])
         dominated = any(
             other is not candidate
-            and other.get("exit_status") in {"success", "sample"}
+            and other.get("exit_status") in successful_statuses
             and float(other["cost"]) <= cost
             and float(other["quality"]) >= quality
             and (float(other["cost"]) < cost or float(other["quality"]) > quality)
