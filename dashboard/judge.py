@@ -197,11 +197,22 @@ def build_request(evidence: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _post_responses(payload: dict[str, Any], api_key: str) -> dict[str, Any]:
+def _responses_url(endpoint: str) -> str:
+    base_url = endpoint.strip().rstrip("/")
+    if not base_url:
+        raise ValueError("Azure OpenAI endpoint must not be empty")
+    if base_url.endswith("/openai/v1/responses"):
+        return base_url
+    if base_url.endswith("/openai/v1"):
+        return f"{base_url}/responses"
+    return f"{base_url}/openai/v1/responses"
+
+
+def _post_responses(payload: dict[str, Any], endpoint: str, api_key: str) -> dict[str, Any]:
     request = urllib.request.Request(
-        "https://api.openai.com/v1/responses",
+        _responses_url(endpoint),
         data=json.dumps(payload).encode("utf-8"),
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        headers={"api-key": api_key, "Content-Type": "application/json"},
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=120) as response:
@@ -232,15 +243,16 @@ def _usage(response: dict[str, Any]) -> dict[str, int]:
 
 def run_judge(
     evidence: list[dict[str, Any]],
+    endpoint: str,
     api_key: str,
-    sender: Callable[[dict[str, Any], str], dict[str, Any]] = _post_responses,
+    sender: Callable[[dict[str, Any], str, str], dict[str, Any]] = _post_responses,
 ) -> dict[str, Any]:
     payload = build_request(evidence)
     attempt_count = 0
     while True:
         attempt_count += 1
         try:
-            response = sender(payload, api_key)
+            response = sender(payload, endpoint, api_key)
             break
         except urllib.error.HTTPError as exc:
             if attempt_count >= 2 or (exc.code != 429 and exc.code < 500):
@@ -312,10 +324,13 @@ def main(argv: list[str] | None = None) -> int:
             }
             print(json.dumps(summary, indent=2))
             return 0
-        api_key = os.environ.get("OPENAI_API_KEY")
+        endpoint = os.environ.get("AZURE_OPENAI_ENDPOINT")
+        if not endpoint:
+            raise ValueError("AZURE_OPENAI_ENDPOINT is required for a live judgment")
+        api_key = os.environ.get("AZURE_OPENAI_API_KEY")
         if not api_key:
-            raise ValueError("OPENAI_API_KEY is required for a live judgment")
-        result = run_judge(evidence, api_key)
+            raise ValueError("AZURE_OPENAI_API_KEY is required for a live judgment")
+        result = run_judge(evidence, endpoint, api_key)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         print(f"Wrote sanitized judge record to {args.output}")

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .contracts import JudgeRecord, TimelineRecord
+from .contracts import JudgeRecord, JudgeScore, TimelineRecord
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class DashboardData:
     records: tuple[dict[str, Any], ...]
     judges: tuple[JudgeRecord, ...]
+    embedded_judges: dict[str, JudgeScore]
     timelines: dict[str, TimelineRecord]
     using_samples: bool
     warnings: tuple[str, ...]
@@ -50,7 +51,22 @@ def load_dashboard_data(root: Path = ROOT) -> DashboardData:
 
     sidecar_roots = [root / "dashboard/sample_data"] if not real else [root / "runs", root / "results"]
     judges: list[JudgeRecord] = []
+    embedded_judges: dict[str, JudgeScore] = {}
     timelines: dict[str, TimelineRecord] = {}
+    for record in deduplicated.values():
+        value = record.get("judge")
+        if isinstance(value, dict):
+            try:
+                score = JudgeScore.from_dict(
+                    {
+                        **value,
+                        "run_id": record["run_id"],
+                        "anonymous_label": record.get("anonymous_label", ""),
+                    }
+                )
+                embedded_judges[score.run_id] = score
+            except (KeyError, TypeError, ValueError) as exc:
+                warnings.append(f"Skipped embedded judge for {record['run_id']}: {exc}")
     for sidecar_root in sidecar_roots:
         for path in sorted(sidecar_root.rglob("judge*.json")):
             value = _read_json(path, warnings)
@@ -70,6 +86,7 @@ def load_dashboard_data(root: Path = ROOT) -> DashboardData:
     return DashboardData(
         records=tuple(deduplicated.values()),
         judges=tuple(judges),
+        embedded_judges=embedded_judges,
         timelines=timelines,
         using_samples=not bool(real),
         warnings=tuple(warnings),

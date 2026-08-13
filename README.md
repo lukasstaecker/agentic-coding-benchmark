@@ -35,7 +35,7 @@ python -m dashboard.judge \
   --dry-run
 ```
 
-A live judge run requires `OPENAI_API_KEY` and writes a separate sanitized sidecar; its cost is reported as experiment overhead rather than build cost.
+A live judge run requires `AZURE_OPENAI_ENDPOINT` and `AZURE_OPENAI_API_KEY`. The endpoint may be an Azure OpenAI resource endpoint or a Microsoft Foundry project endpoint; the judge appends `/openai/v1/responses`. The run writes a separate sanitized sidecar, and its cost is reported as experiment overhead rather than build cost.
 
 Run an official variant only after the task and evaluator are frozen:
 

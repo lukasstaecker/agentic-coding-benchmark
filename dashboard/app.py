@@ -19,14 +19,38 @@ st.set_page_config(page_title="Agent Setup ROI", page_icon="◈", layout="wide")
 st.markdown(
     """
     <style>
+    :root {color-scheme: light;}
     .stApp {background: #f6f4ef; color: #17212b;}
-    [data-testid="stMetric"] {background: white; border: 1px solid #dedbd2; border-radius: 14px; padding: 14px;}
+    [data-testid="stMainBlockContainer"] {padding-top: 2.25rem;}
+    [data-testid="stMetric"] {background: white; border: 1px solid #d8d3c8; border-radius: 14px; padding: 14px;}
+    [data-testid="stMetricLabel"] p {color: #43515d !important; opacity: 1;}
+    [data-testid="stMetricValue"] p {color: #17212b !important; opacity: 1;}
+    [data-testid="stMetricDelta"] p {color: #24613f !important; opacity: 1;}
+    [data-testid="stWidgetLabel"] p {color: #17212b !important; opacity: 1;}
+    [data-testid="stCaptionContainer"] p {color: #53616c !important; opacity: 1;}
+    [data-testid="stBaseButton-secondary"] {
+      background: #17324d; border-color: #17324d; color: white;
+    }
+    [data-testid="stBaseButton-secondary"] p {color: white !important;}
+    [data-testid="stBaseButton-secondary"]:hover:not(:disabled) {
+      background: #006d77; border-color: #006d77; color: white;
+    }
+    [data-testid="stBaseButton-secondary"]:disabled {
+      background: #e3e0d8; border-color: #c8c3b9; color: #59636c; opacity: 1;
+    }
+    [data-testid="stBaseButton-secondary"]:disabled p {color: #59636c !important;}
+    [data-testid="stCheckbox"] label > div:first-of-type {
+      background: #c5cbc8; border: 1px solid #68747c;
+    }
+    [data-testid="stCheckbox"] label > span:has(input:checked) + div {
+      background: #006d77; border-color: #006d77;
+    }
     [data-testid="stAlert"] {color: #17212b;}
     [data-testid="stAlert"] * {color: #17212b !important;}
-    .js-plotly-plot text {fill: #17212b !important;}
     .hero {padding: 1.4rem 1.6rem; border-radius: 20px; color: white;
-      background: linear-gradient(115deg,#13293d,#006d77 65%,#e29578); margin-bottom: 1rem;}
-    .eyebrow {font-size:.75rem; letter-spacing:.14em; text-transform:uppercase; opacity:.75;}
+      background: linear-gradient(115deg,#13293d,#006d77 72%,#ad5538); margin-bottom: 1rem;}
+    .hero * {color: white !important;}
+    .eyebrow {font-size:.75rem; letter-spacing:.14em; text-transform:uppercase; opacity:.88;}
     .hero h1 {font-size:2.4rem; margin:.25rem 0;}
     .hero p {max-width:760px; margin:0; opacity:.88;}
     </style>
@@ -49,7 +73,7 @@ for warning in data.warnings:
     st.caption(warning)
 
 reveal = st.toggle("Reveal Vanilla / Skill / Subagents", value=False)
-judge_scores = latest_judge_scores(data.judges)
+judge_scores = {**latest_judge_scores(data.judges), **data.embedded_judges}
 rows: list[dict[str, Any]] = []
 for index, record in enumerate(data.records):
     run_id = str(record["run_id"])
@@ -85,7 +109,7 @@ with left:
         size="duration",
         hover_data={"Configuration": True, "cost": ":.3f", "quality": ":.1f", "duration": ":.1f"},
         labels={"cost": "Estimated build cost (USD)", "quality": "Quality (0–100)", "duration": "Minutes"},
-        color_discrete_map={"Pareto efficient": "#008c8c", "Dominated": "#d79072"},
+        color_discrete_map={"Pareto efficient": "#006d77", "Dominated": "#ad5538"},
     )
     frontier = sorted((row for row in rows if row["run_id"] in efficient), key=lambda item: item["cost"])
     if len(frontier) > 1:
@@ -105,6 +129,13 @@ with right:
     st.write("Up and left is better. A point is dominated when another successful run is at least as good and no more expensive.")
     st.metric("Efficient configurations", len(efficient), f"of {len(rows)} runs")
     judge_cost = sum(record.estimated_usd for record in data.judges)
+    if not judge_cost:
+        embedded_calls = {
+            str(judge["response_id"]): float(judge.get("estimated_usd", 0))
+            for record in data.records
+            if isinstance((judge := record.get("judge")), dict) and judge.get("response_id")
+        }
+        judge_cost = sum(embedded_calls.values())
     st.metric("Judge overhead", f"${judge_cost:.4f}", "excluded from build cost")
 
 table_rows = [
@@ -153,7 +184,7 @@ with score_col:
             y="Category",
             color="Source",
             orientation="h",
-            color_discrete_map={"Automated": "#006d77", "LLM judge": "#e29578"},
+            color_discrete_map={"Automated": "#006d77", "LLM judge": "#ad5538"},
         )
         score_figure.update_layout(
             template="plotly_white",

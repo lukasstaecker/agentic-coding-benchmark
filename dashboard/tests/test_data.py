@@ -14,8 +14,12 @@ def record(run_id: str, marker: str = "sample") -> dict:
             "evaluation": {"automated_score": 30, "human_score": 7}}
 
 
-def test_loads_exactly_three_packaged_samples():
-    data = load_dashboard_data()
+def test_loads_exactly_three_packaged_samples(tmp_path):
+    sample_root = Path(__file__).resolve().parents[1] / "sample_data/runs"
+    for path in sample_root.glob("*.json"):
+        write(tmp_path / "dashboard/sample_data/runs" / path.name, json.loads(path.read_text()))
+
+    data = load_dashboard_data(tmp_path)
     assert data.using_samples
     assert len(data.records) == 3
     assert all(item["is_demo_data"] for item in data.records)
@@ -46,6 +50,25 @@ def test_judge_score_overrides_legacy_human_score():
         total = 22
     assert quality_score(record("r"), Score()) == 52
     assert quality_score(record("r")) == 37
+
+
+def test_embedded_judge_is_loaded_from_canonical_result(tmp_path):
+    official = record("official")
+    official["judge"] = {
+        "visual_polish": 12,
+        "workflow_clarity": 8,
+        "reconstruction_plausibility": 7,
+        "honest_limitations": 4,
+        "total": 31,
+        "rationale": ["Visible evidence"],
+        "evidence_gaps": [],
+    }
+    write(tmp_path / "results/run-A.json", official)
+
+    data = load_dashboard_data(tmp_path)
+
+    assert data.embedded_judges["official"].total == 31
+    assert data.embedded_judges["official"].rationale == ("Visible evidence",)
 
 
 def test_pareto_handles_dominance_ties_failures_and_zero_cost():
