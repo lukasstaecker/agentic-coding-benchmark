@@ -80,18 +80,16 @@ if data.using_samples:
 for warning in data.warnings:
     st.caption(warning)
 
-reveal = st.toggle("Reveal Vanilla / Skill / Subagents", value=False)
 judge_scores = {**latest_judge_scores(data.judges), **data.embedded_judges}
 rows: list[dict[str, Any]] = []
-for index, record in enumerate(data.records):
+for record in data.records:
     run_id = str(record["run_id"])
-    label = str(record.get("anonymous_label") or chr(65 + index)).replace("App ", "")
+    configuration = str(record.get("variant") or "unknown").replace("_", " ").title()
     judge = judge_scores.get(run_id)
     rows.append(
         {
             "run_id": run_id,
-            "App": f"App {label}",
-            "Configuration": str(record.get("variant", "unknown")) if reveal else "Hidden",
+            "App": configuration,
             "quality": quality_score(record, judge),
             "cost": float(record.get("estimated_usd", 0)),
             "duration": float(record.get("duration_seconds", 0)) / 60,
@@ -115,7 +113,7 @@ with left:
         color="Frontier",
         text="App",
         size="duration",
-        hover_data={"Configuration": True, "cost": ":.3f", "quality": ":.1f", "duration": ":.1f"},
+        hover_data={"cost": ":.3f", "quality": ":.1f", "duration": ":.1f"},
         labels={"cost": "Estimated build cost (USD)", "quality": "Quality (0–100)", "duration": "Minutes"},
         color_discrete_map={"Pareto efficient": "#006d77", "Dominated": "#ad5538"},
     )
@@ -148,8 +146,7 @@ with right:
 
 table_rows = [
     {
-        "App": row["App"],
-        "Configuration": row["Configuration"],
+        "Configuration": row["App"],
         "Quality": row["quality"],
         "Build cost": row["cost"],
         "Minutes": round(row["duration"], 1),
@@ -210,7 +207,7 @@ with facts_col:
     st.json(
         {
             "status": record.get("exit_status"),
-            "configuration": record.get("variant") if reveal else "Hidden",
+            "configuration": selected["App"],
             "model": record.get("model"),
             "reasoning": record.get("reasoning_effort"),
             "commands": record.get("command_count", 0),
