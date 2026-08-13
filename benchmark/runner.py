@@ -2,23 +2,109 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import time
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 
 from .events import parse_jsonl
 from .models import RunRecord, RunSpec
 from .pricing import Pricing, estimate_cost
 from .workspace import prepare_workspace
 
+CONNECTION_ERROR_PATTERNS = {
+    "authentication": (
+        "authentication failed",
+        "invalid api key",
+        "incorrect api key",
+        "unauthorized",
+        "status 401",
+        "http 401",
+    ),
+    "authorization": (
+        "permission denied",
+        "forbidden",
+        "status 403",
+        "http 403",
+    ),
+    "rate limit": (
+        "rate limit",
+        "too many requests",
+        "status 429",
+        "http 429",
+    ),
+    "model availability": (
+        "model not found",
+        "does not exist or you do not have access",
+        "unsupported model",
+    ),
+    "network": (
+        "connection refused",
+        "connection reset",
+        "connection timed out",
+        "failed to connect",
+        "network is unreachable",
+        "name or service not known",
+        "name resolution",
+        "nodename nor servname provided",
+        "temporary failure in name resolution",
+    ),
+    "TLS": (
+        "certificate verify failed",
+        "certificate error",
+        "tls handshake",
+        "ssl error",
+    ),
+    "service": (
+        "service unavailable",
+        "bad gateway",
+        "gateway timeout",
+        "status 502",
+        "status 503",
+        "status 504",
+        "http 502",
+        "http 503",
+        "http 504",
+    ),
+}
+
+
+def _connection_warning(stderr: str) -> str | None:
+    """Classify common pre-run connection failures from Codex stderr."""
+    normalized = stderr.casefold()
+    for category, patterns in CONNECTION_ERROR_PATTERNS.items():
+        if any(pattern in normalized for pattern in patterns):
+            return f"Possible model connection failure ({category})"
+    return None
+
 
 def _codex_version(binary: str) -> str:
-    result = subprocess.run(
-        [binary, "--version"], capture_output=True, text=True, check=False
-    )
-    return (result.stdout or result.stderr).strip()
+    try:
+        result = subprocess.run(
+            [binary, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "unavailable"
+    if result.returncode != 0:
+        return "unavailable"
+    return (result.stdout or result.stderr).strip() or "unavailable"
+
+
+def _stop_process_group(process: subprocess.Popen[str]) -> None:
+    """Stop the runner and any commands it spawned."""
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+        process.wait(timeout=5)
+    except (ProcessLookupError, subprocess.TimeoutExpired):
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
 
 def run_spec(spec: RunSpec, pricing: Pricing) -> RunRecord:
@@ -60,32 +146,48 @@ def run_spec(spec: RunSpec, pricing: Pricing) -> RunRecord:
     clock = time.monotonic()
     status = "failed"
     warnings: list[str] = []
-    try:
-        with events_path.open("w", encoding="utf-8") as events_file:
-            process = subprocess.run(
+    stderr = ""
+    with events_path.open("w", encoding="utf-8") as events_file:
+        try:
+            process = subprocess.Popen(
                 command,
                 stdout=events_file,
                 stderr=subprocess.PIPE,
                 text=True,
-                timeout=spec.timeout_minutes * 60,
-                check=False,
+                start_new_session=True,
             )
-        status = "completed" if process.returncode == 0 else "failed"
-        if process.stderr:
-            (run_dir / "stderr.txt").write_text(process.stderr, encoding="utf-8")
-    except subprocess.TimeoutExpired:
-        status = "timeout"
-        warnings.append(f"Run exceeded {spec.timeout_minutes} minutes")
+            _, stderr = process.communicate(timeout=spec.timeout_minutes * 60)
+            status = "completed" if process.returncode == 0 else "failed"
+            if process.returncode < 0:
+                warnings.append(f"Codex terminated by signal {-process.returncode}")
+            elif process.returncode != 0:
+                warnings.append(f"Codex exited with status {process.returncode}")
+        except subprocess.TimeoutExpired:
+            status = "timeout"
+            warnings.append(f"Run exceeded {spec.timeout_minutes} minutes")
+            _stop_process_group(process)
+            _, stderr = process.communicate()
+        except OSError as error:
+            warnings.append(f"Could not start Codex: {error}")
+
+    if stderr:
+        (run_dir / "stderr.txt").write_text(stderr, encoding="utf-8")
+        connection_warning = _connection_warning(stderr)
+        if connection_warning:
+            warnings.append(connection_warning)
 
     duration = time.monotonic() - clock
     with events_path.open(encoding="utf-8") as handle:
         parsed = parse_jsonl(handle)
     warnings.extend(parsed.warnings)
+    codex_version = _codex_version(codex)
+    if codex_version == "unavailable":
+        warnings.append("Could not determine Codex version")
     record = RunRecord(
         run_id=run_id,
         anonymous_label="unassigned",
         variant=spec.variant,
-        codex_version=_codex_version(codex),
+        codex_version=codex_version,
         model=spec.model,
         reasoning_effort=spec.reasoning_effort,
         start_time=started.isoformat(),

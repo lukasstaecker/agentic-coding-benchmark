@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 from .config import build_run_spec, load_config, load_pricing
 from .runner import run_spec
 from .workspace import prepare_workspace
-
 
 DEFAULT_CONFIG = Path("benchmark.yaml")
 
@@ -35,7 +35,9 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    config_path = (args.path or args.config) if args.command == "validate-config" else args.config
+    config_path = (
+        (args.path or args.config) if args.command == "validate-config" else args.config
+    )
 
     if args.command == "validate-config":
         config = load_config(config_path)
@@ -49,22 +51,41 @@ def main(argv: list[str] | None = None) -> int:
         print(prepare_workspace(spec, destination, force=args.force))
         return 0
     if args.command == "run":
-        record = run_spec(build_run_spec(config_path, args.variant), load_pricing(config_path))
+        record = run_spec(
+            build_run_spec(config_path, args.variant), load_pricing(config_path)
+        )
         print(json.dumps(record.to_dict(), indent=2))
         return 0 if record.exit_status == "completed" else 1
     if args.command == "run-all":
         exit_code = 0
         for variant in config["variants"]:
-            record = run_spec(build_run_spec(config_path, variant), load_pricing(config_path))
+            record = run_spec(
+                build_run_spec(config_path, variant), load_pricing(config_path)
+            )
             print(json.dumps(record.to_dict()))
             exit_code = max(exit_code, 0 if record.exit_status == "completed" else 1)
         return exit_code
     if args.command == "summarize":
         records = []
-        for path in sorted(Path(config["results_dir"]).glob("*/record.json")):
-            records.append(json.loads(path.read_text(encoding="utf-8")))
+        invalid_records = 0
+        results_dir = config_path.parent.resolve() / config["results_dir"]
+        for path in sorted(results_dir.glob("*/record.json")):
+            try:
+                record = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError) as error:
+                print(f"Warning: skipping {path}: {error}", file=sys.stderr)
+                invalid_records += 1
+                continue
+            if not isinstance(record, dict):
+                print(
+                    f"Warning: skipping {path}: expected a JSON object",
+                    file=sys.stderr,
+                )
+                invalid_records += 1
+                continue
+            records.append(record)
         print(json.dumps(records, indent=2))
-        return 0
+        return 1 if invalid_records else 0
     return 2
 
 
