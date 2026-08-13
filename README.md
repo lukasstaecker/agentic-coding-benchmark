@@ -9,7 +9,7 @@ The first benchmark asks each configuration to build a polished Streamlit applic
 | Variant | Added capability |
 | --- | --- |
 | `vanilla` | Common task prompt only; skills and multi-agent disabled |
-| `skills` | Common task prompt plus the explicit `$cad-app-builder` repository skill |
+| `skills` | Common task prompt plus three explicit geometry, product, and QA/security skills |
 | `subagents` | Common task prompt plus three read-only specialist advisers |
 
 Every run uses the same starter snapshot, model, reasoning effort, timeout, sandbox, and evaluator. The variants differ only in their agent configuration.
@@ -27,6 +27,16 @@ python -m benchmark.cli prepare --variant vanilla
 streamlit run dashboard/app.py
 ```
 
+Before official runs exist, the dashboard loads three prominently labeled fictional records. Validate the blind judge evidence without making an API request:
+
+```bash
+python -m dashboard.judge \
+  --manifest dashboard/sample_data/judge-manifest.json \
+  --dry-run
+```
+
+A live judge run requires `OPENAI_API_KEY` and writes a separate sanitized sidecar; its cost is reported as experiment overhead rather than build cost.
+
 Run an official variant only after the task and evaluator are frozen:
 
 ```bash
@@ -39,7 +49,7 @@ python -m benchmark.cli summarize
 
 ## Team handoff
 
-See [docs/ENGINEER_HANDOFF.md](docs/ENGINEER_HANDOFF.md) for branch ownership and acceptance commands, and [docs/HACKATHON_RUNBOOK.md](docs/HACKATHON_RUNBOOK.md) for the three-hour schedule and demo flow.
+See [docs/ENGINEER_HANDOFF.md](docs/ENGINEER_HANDOFF.md) for branch ownership, [docs/HACKATHON_RUNBOOK.md](docs/HACKATHON_RUNBOOK.md) for the three-hour schedule, and [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for the six-minute presentation.
 
 ## Data and claims
 

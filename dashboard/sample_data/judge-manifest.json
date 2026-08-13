@@ -1,0 +1,10 @@
+{
+  "apps": [
+    {"run_id": "demo-vanilla", "anonymous_label": "A", "automated_evaluation": "evaluation-a.json",
+      "screenshots": ["../../tasks/cad_3d/fixtures/plate_with_hole/input.png", "../../tasks/cad_3d/fixtures/stepped_bracket/input.png", "missing-app-a-kallax.png"]},
+    {"run_id": "demo-skill", "anonymous_label": "B", "automated_evaluation": "evaluation-b.json",
+      "screenshots": ["../../tasks/cad_3d/fixtures/plate_with_hole/input.png", "../../tasks/cad_3d/fixtures/stepped_bracket/input.png", "missing-app-b-kallax.png"]},
+    {"run_id": "demo-subagents", "anonymous_label": "C", "automated_evaluation": "evaluation-c.json",
+      "screenshots": ["../../tasks/cad_3d/fixtures/plate_with_hole/input.png", "../../tasks/cad_3d/fixtures/stepped_bracket/input.png", "missing-app-c-kallax.png"]}
+  ]
+}

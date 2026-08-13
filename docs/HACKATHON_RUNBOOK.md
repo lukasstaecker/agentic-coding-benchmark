@@ -7,8 +7,8 @@
 | 0:00–0:20 | Freeze schemas and runner interface | Freeze prompt/contracts and fixtures | Freeze overlays and dashboard input |
 | 0:20–0:45 | Complete telemetry runner | Complete evaluator | Complete dashboard shell |
 | 0:45–1:35 | Run vanilla | Run skills | Run subagents |
-| 1:35–2:05 | Parse cost/telemetry | Automated and blind scoring | Launch apps and capture evidence |
-| 2:05–2:35 | Populate dashboard | Verify geometry/exports | KALLAX demo and replay |
+| 1:35–2:05 | Parse cost/telemetry | Run automated scoring | Launch apps and capture blind judge evidence |
+| 2:05–2:35 | Populate dashboard | Verify geometry/exports | Run blind LLM judge, KALLAX demo, and replay |
 | 2:35–3:00 | Freeze, rehearse, retain offline fallbacks | Freeze and rehearse | Freeze and rehearse |
 
 ## Official-run rules
