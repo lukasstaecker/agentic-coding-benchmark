@@ -1,7 +1,15 @@
 from __future__ import annotations
 
+import sys
 import time
+from pathlib import Path
 from typing import Any
+
+# ``streamlit run dashboard/app.py`` places ``dashboard/`` on sys.path rather
+# than the repository root, so the package import below otherwise fails.
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
 
 import plotly.express as px
 import plotly.graph_objects as go
