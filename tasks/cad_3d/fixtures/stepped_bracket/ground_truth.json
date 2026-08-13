@@ -1,9 +1,36 @@
 {
+  "fixture_id": "stepped_bracket",
+  "units": "mm",
   "dimensions_mm": [
-    100,
-    70,
-    40
+    100.0,
+    70.0,
+    40.0
   ],
-  "components": 2,
-  "description": "Additive L-shaped stepped bracket"
+  "dimension_tolerance_mm": 2.0,
+  "components": [
+    {
+      "id": "base",
+      "kind": "box",
+      "size_mm": [
+        100.0,
+        70.0,
+        10.0
+      ]
+    },
+    {
+      "id": "upright",
+      "kind": "box",
+      "size_mm": [
+        100.0,
+        10.0,
+        30.0
+      ]
+    }
+  ],
+  "expected_volume_mm3": 100000.0,
+  "volume_tolerance_percent": 10.0,
+  "expected_scene": {
+    "minimum_components": 2,
+    "requires_additive_primitives": true
+  }
 }

@@ -1,9 +1,23 @@
 {
+  "fixture_id": "plate_with_hole",
+  "units": "mm",
   "dimensions_mm": [
-    120,
-    60,
-    8
+    120.0,
+    60.0,
+    8.0
   ],
-  "hole_diameter_mm": 24,
-  "expected_volume_mm3": 564761.1
+  "dimension_tolerance_mm": 1.0,
+  "profile": {
+    "outer": "rectangle",
+    "interior_holes": 1,
+    "hole_diameters_mm": [
+      24.0
+    ]
+  },
+  "expected_volume_mm3": 53980.885,
+  "volume_tolerance_percent": 8.0,
+  "expected_scene": {
+    "minimum_components": 1,
+    "requires_extruded_profile": true
+  }
 }
