@@ -1,0 +1,11 @@
+{
+  "run_id": "demo-skill", "anonymous_label": "B", "variant": "skills",
+  "model": "gpt-5.6-terra", "reasoning_effort": "medium", "duration_seconds": 982,
+  "exit_status": "sample", "estimated_usd": 0.47, "command_count": 25,
+  "file_change_count": 14, "subagent_count": 0, "is_demo_data": true,
+  "usage": {"input_tokens": 112000, "cached_input_tokens": 51000, "output_tokens": 12100},
+  "evaluation": {"automated_score": 54, "automated_max": 60, "human_score": 0,
+    "human_max": 40, "categories": {"startup_upload": 10, "local_geometry": 14,
+    "document_scene": 9, "ai_fallback": 9, "export": 5, "safety_quality": 7}},
+  "warnings": ["Fictional dashboard fixture"]
+}

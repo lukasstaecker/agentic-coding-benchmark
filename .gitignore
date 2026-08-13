@@ -22,6 +22,10 @@ artifacts/raw/
 *.jsonl
 uploads/
 
+# Packaged fictional dashboard records are not raw benchmark runs.
+!dashboard/sample_data/runs/
+!dashboard/sample_data/runs/*.json
+
 # Local app output
 .streamlit/secrets.toml
 *.stl
@@ -37,3 +41,5 @@ uploads/
 # Keep sanitized examples
 !results/**/*.json
 !results/**/*.png
+!results/**/*.jpg
+!results/**/*.jpeg

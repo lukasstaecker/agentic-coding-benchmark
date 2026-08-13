@@ -1,0 +1,11 @@
+{
+  "run_id": "demo-vanilla", "anonymous_label": "A", "variant": "vanilla",
+  "model": "gpt-5.6-terra", "reasoning_effort": "medium", "duration_seconds": 734,
+  "exit_status": "sample", "estimated_usd": 0.31, "command_count": 17,
+  "file_change_count": 9, "subagent_count": 0, "is_demo_data": true,
+  "usage": {"input_tokens": 84000, "cached_input_tokens": 26000, "output_tokens": 9300},
+  "evaluation": {"automated_score": 38, "automated_max": 60, "human_score": 2,
+    "human_max": 40, "categories": {"startup_upload": 8, "local_geometry": 10,
+    "document_scene": 7, "ai_fallback": 5, "export": 3, "safety_quality": 5}},
+  "warnings": ["Fictional dashboard fixture"]
+}
