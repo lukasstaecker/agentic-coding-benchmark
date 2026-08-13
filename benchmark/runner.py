@@ -211,6 +211,8 @@ def run_spec(spec: RunSpec, pricing: Pricing) -> RunRecord:
     warnings.extend(parsed.warnings)
     if parsed.turn_failed and status != "timeout":
         status = "failed"
+    if not parsed.usage_valid and status != "timeout":
+        status = "failed"
     for error_message in parsed.error_messages:
         connection_warning = _connection_warning(error_message)
         if connection_warning and connection_warning not in warnings:
@@ -229,6 +231,9 @@ def run_spec(spec: RunSpec, pricing: Pricing) -> RunRecord:
         for thread_id, child_usage in child_usages.items()
         if thread_id not in parsed.thread_usages
     }
+    missing_child_usage = all_child_ids - set(parsed.thread_usages) - set(child_usages)
+    if missing_child_usage and status != "timeout":
+        status = "failed"
     usage = parsed.usage + aggregate_thread_usage(external_usages)
     all_child_ids.update(parsed.child_thread_ids)
     codex_version = _codex_version(codex)

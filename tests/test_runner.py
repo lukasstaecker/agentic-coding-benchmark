@@ -69,6 +69,29 @@ echo '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":2}}'
     assert record.estimated_usd == 0.000012
 
 
+def test_run_spec_fails_when_root_usage_is_invalid(tmp_path: Path, monkeypatch) -> None:
+    codex = tmp_path / "fake-codex"
+    codex.write_text(
+        """#!/bin/sh
+if [ "$1" = "--version" ]; then
+    echo "codex-test 1.0"
+    exit 0
+fi
+echo '{"type":"thread.started","thread_id":"root"}'
+echo '{"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":-1}}'
+""",
+        encoding="utf-8",
+    )
+    codex.chmod(0o755)
+    monkeypatch.setenv("CODEX_BIN", str(codex))
+
+    record = run_spec(_spec(tmp_path), Pricing(1, 1, 1, 1))
+
+    assert record.exit_status == "failed"
+    assert record.usage.input_tokens == 0
+    assert record.estimated_usd == 0
+
+
 def test_run_spec_adds_child_rollout_usage(tmp_path: Path, monkeypatch) -> None:
     codex = tmp_path / "fake-codex"
     codex.write_text(

@@ -62,6 +62,9 @@ python -m benchmark.cli summarize --model another-model
 
 Use the actual rates for the selected model. The CLI rejects alternate models
 without a pricing entry so estimated costs cannot silently use the wrong rates.
+Alternate-model runs are stored below `runs/models/` so the default dashboard
+cannot silently combine records from different models; use `summarize --model`
+to inspect them.
 
 `run` invokes the locally installed `codex` executable. Raw run data stays in the ignored `runs/` directory. Only sanitized summaries and screenshots belong in `results/`.
 

@@ -103,13 +103,25 @@ def test_parse_jsonl_rejects_negative_and_boolean_token_values() -> None:
         ]
     )
 
-    assert parsed.usage.input_tokens == 10
-    assert parsed.usage.cached_input_tokens == 0
-    assert parsed.usage.output_tokens == 0
+    assert parsed.usage == TokenUsage()
+    assert not parsed.usage_valid
     assert parsed.warnings == [
         "Invalid cached_input_tokens at line 2: expected a non-negative integer",
         "Invalid output_tokens at line 2: expected a non-negative integer",
     ]
+
+
+def test_parse_jsonl_rejects_empty_child_thread_id() -> None:
+    parsed = parse_jsonl(
+        [
+            '{"type":"thread.started","thread_id":"root"}',
+            '{"type":"item.completed","item":{"type":"collab_tool_call","receiver_thread_ids":[""]}}',
+            '{"type":"turn.completed","usage":{"input_tokens":1}}',
+        ]
+    )
+
+    assert parsed.child_thread_ids == set()
+    assert parsed.warnings == ["Invalid receiver thread IDs at line 2"]
 
 
 def test_parse_jsonl_warns_for_missing_terminal_events() -> None:
@@ -240,6 +252,21 @@ def test_load_thread_usages_skips_search_when_no_children(tmp_path) -> None:
     assert usages == {}
     assert discovered == set()
     assert warnings == []
+
+
+def test_load_thread_usages_rejects_empty_thread_id(tmp_path) -> None:
+    rollout_dir = tmp_path / "sessions"
+    rollout_dir.mkdir()
+    (rollout_dir / "rollout-unrelated.jsonl").write_text(
+        '{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":99}}}}',
+        encoding="utf-8",
+    )
+
+    usages, discovered, warnings = load_thread_usages(tmp_path, [""])
+
+    assert usages == {}
+    assert discovered == set()
+    assert warnings == ["Invalid child thread ID"]
 
 
 def test_load_thread_usages_warns_for_invalid_token_values(tmp_path) -> None:

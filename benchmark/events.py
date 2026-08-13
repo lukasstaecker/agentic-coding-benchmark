@@ -16,12 +16,15 @@ TOKEN_FIELDS = (
 )
 
 
-def _parse_usage(value: object, line_number: int, warnings: list[str]) -> TokenUsage:
+def _parse_usage(
+    value: object, line_number: int, warnings: list[str]
+) -> TokenUsage | None:
     if not isinstance(value, dict):
         warnings.append(f"Invalid usage at line {line_number}")
-        return TokenUsage()
+        return None
 
     normalized: dict[str, int] = {}
+    valid = True
     for field_name in TOKEN_FIELDS:
         field_value = value.get(field_name, 0)
         if type(field_value) is not int or field_value < 0:
@@ -30,6 +33,7 @@ def _parse_usage(value: object, line_number: int, warnings: list[str]) -> TokenU
                 "expected a non-negative integer"
             )
             normalized[field_name] = 0
+            valid = False
         else:
             normalized[field_name] = field_value
 
@@ -38,10 +42,12 @@ def _parse_usage(value: object, line_number: int, warnings: list[str]) -> TokenU
         > normalized["input_tokens"]
     ):
         warnings.append(f"Input token breakdown exceeds total at line {line_number}")
+        valid = False
     if normalized["reasoning_output_tokens"] > normalized["output_tokens"]:
         warnings.append(f"Reasoning tokens exceed output tokens at line {line_number}")
+        valid = False
 
-    return TokenUsage.from_mapping(normalized)
+    return TokenUsage.from_mapping(normalized) if valid else None
 
 
 @dataclass
@@ -56,6 +62,7 @@ class ParsedEvents:
     error_messages: list[str] = field(default_factory=list)
     turn_failed: bool = False
     completed_turn_count: int = 0
+    usage_valid: bool = True
 
 
 def parse_jsonl(lines: Iterable[str]) -> ParsedEvents:
@@ -93,9 +100,13 @@ def parse_jsonl(lines: Iterable[str]) -> ParsedEvents:
                 thread_id = parsed.root_thread_id or "root"
             elif thread_id != parsed.root_thread_id and parsed.root_thread_id:
                 parsed.child_thread_ids.add(thread_id)
-            parsed.thread_usages[str(thread_id)] = _parse_usage(
-                event.get("usage"), line_number, parsed.warnings
-            )
+            thread_key = str(thread_id)
+            usage = _parse_usage(event.get("usage"), line_number, parsed.warnings)
+            if usage is None:
+                parsed.thread_usages.pop(thread_key, None)
+                parsed.usage_valid = False
+            else:
+                parsed.thread_usages[thread_key] = usage
             parsed.completed_turn_count += 1
         elif event_type in {"error", "turn.failed"}:
             if event_type == "turn.failed":
@@ -130,11 +141,20 @@ def parse_jsonl(lines: Iterable[str]) -> ParsedEvents:
                     )
             if item_type == "collab_tool_call":
                 receiver_ids = item.get("receiver_thread_ids") or []
-                if isinstance(receiver_ids, list) and all(
-                    isinstance(thread_id, str) for thread_id in receiver_ids
-                ):
-                    parsed.child_thread_ids.update(receiver_ids)
+                if isinstance(receiver_ids, list):
+                    valid_ids = {
+                        thread_id
+                        for thread_id in receiver_ids
+                        if isinstance(thread_id, str) and thread_id.strip()
+                    }
+                    parsed.child_thread_ids.update(valid_ids)
+                    valid_receiver_ids = all(
+                        isinstance(thread_id, str) and bool(thread_id.strip())
+                        for thread_id in receiver_ids
+                    )
                 else:
+                    valid_receiver_ids = False
+                if not valid_receiver_ids:
                     parsed.warnings.append(
                         f"Invalid receiver thread IDs at line {line_number}"
                     )
@@ -160,7 +180,11 @@ def _receiver_thread_ids(value: object) -> set[str]:
     if isinstance(value, dict):
         receiver_ids = value.get("receiver_thread_ids")
         found = (
-            {thread_id for thread_id in receiver_ids if isinstance(thread_id, str)}
+            {
+                thread_id
+                for thread_id in receiver_ids
+                if isinstance(thread_id, str) and thread_id.strip()
+            }
             if isinstance(receiver_ids, list)
             else set()
         )
@@ -201,12 +225,7 @@ def parse_rollout(
         total = info.get("total_token_usage")
         if not isinstance(total, dict):
             continue
-        warning_count = len(warnings)
-        parsed_usage = _parse_usage(total, line_number, warnings)
-        if len(warnings) == warning_count:
-            usage = parsed_usage
-        else:
-            usage = None
+        usage = _parse_usage(total, line_number, warnings)
     return usage, child_thread_ids, warnings
 
 
@@ -224,9 +243,18 @@ def load_thread_usages(
 ) -> tuple[dict[str, TokenUsage], set[str], list[str]]:
     """Load final usage recursively for child and descendant threads."""
     usages: dict[str, TokenUsage] = {}
-    discovered = set(thread_ids)
+    supplied_thread_ids = set(thread_ids)
+    discovered = {
+        thread_id
+        for thread_id in supplied_thread_ids
+        if isinstance(thread_id, str) and thread_id.strip()
+    }
     usage_optional = set(usage_optional_ids)
-    warnings: list[str] = []
+    warnings = [
+        "Invalid child thread ID"
+        for thread_id in supplied_thread_ids
+        if not isinstance(thread_id, str) or not thread_id.strip()
+    ]
     if not discovered:
         return usages, discovered, warnings
     search_roots = (codex_home / "sessions", codex_home / "archived_sessions")

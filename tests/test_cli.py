@@ -97,6 +97,7 @@ def test_run_uses_model_override_and_its_pricing(tmp_path: Path, monkeypatch) ->
     def fake_run(spec, pricing):
         captured["model"] = spec.model
         captured["input_rate"] = pricing.input_per_million
+        captured["results_dir"] = spec.results_dir
         return SimpleNamespace(exit_status="completed", to_dict=dict)
 
     monkeypatch.setattr(cli, "run_spec", fake_run)
@@ -114,7 +115,11 @@ def test_run_uses_model_override_and_its_pricing(tmp_path: Path, monkeypatch) ->
     )
 
     assert result == 0
-    assert captured == {"model": "alternate-model", "input_rate": 2.0}
+    assert captured == {
+        "model": "alternate-model",
+        "input_rate": 2.0,
+        "results_dir": tmp_path / "runs" / "models" / "model-alternate-model",
+    }
 
 
 def test_run_rejects_model_without_pricing(tmp_path: Path) -> None:
@@ -203,6 +208,33 @@ def test_summarize_filters_records_by_model(tmp_path: Path, capsys) -> None:
     )
     assert json.loads(capsys.readouterr().out) == [
         {"run_id": "alternate-model", "model": "alternate-model"}
+    ]
+
+
+def test_summarize_reads_isolated_alternate_model_records(
+    tmp_path: Path, capsys
+) -> None:
+    config = _config(tmp_path)
+    run_dir = tmp_path / "runs" / "models" / "model-alternate-model" / "run-a"
+    run_dir.mkdir(parents=True)
+    (run_dir / "record.json").write_text(
+        json.dumps({"run_id": "run-a", "model": "alternate-model"}),
+        encoding="utf-8",
+    )
+
+    result = cli.main(
+        [
+            "--config",
+            str(config),
+            "summarize",
+            "--model",
+            "alternate-model",
+        ]
+    )
+
+    assert result == 0
+    assert json.loads(capsys.readouterr().out) == [
+        {"run_id": "run-a", "model": "alternate-model"}
     ]
 
 

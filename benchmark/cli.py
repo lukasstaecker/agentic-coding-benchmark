@@ -3,13 +3,24 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
+from urllib.parse import quote
 
 from .config import build_run_spec, load_config, load_pricing
+from .models import RunSpec
 from .runner import run_spec
 from .workspace import prepare_workspace
 
 DEFAULT_CONFIG = Path("benchmark.yaml")
+
+
+def _isolate_alternate_model(spec: RunSpec, configured_model: str) -> RunSpec:
+    """Keep alternate-model records out of the default dashboard input."""
+    if spec.model == configured_model:
+        return spec
+    model_directory = f"model-{quote(spec.model, safe='')}"
+    return replace(spec, results_dir=spec.results_dir / "models" / model_directory)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -55,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "run":
         spec = build_run_spec(config_path, args.variant, model=args.model)
+        spec = _isolate_alternate_model(spec, config["model"])
         record = run_spec(spec, load_pricing(config_path, model=spec.model))
         print(json.dumps(record.to_dict(), indent=2))
         return 0 if record.exit_status == "completed" else 1
@@ -62,6 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         exit_code = 0
         for variant in config["variants"]:
             spec = build_run_spec(config_path, variant, model=args.model)
+            spec = _isolate_alternate_model(spec, config["model"])
             record = run_spec(spec, load_pricing(config_path, model=spec.model))
             print(json.dumps(record.to_dict()))
             exit_code = max(exit_code, 0 if record.exit_status == "completed" else 1)
@@ -71,7 +84,9 @@ def main(argv: list[str] | None = None) -> int:
         invalid_records = 0
         selected_model = args.model or config["model"]
         results_dir = config_path.parent.resolve() / config["results_dir"]
-        for path in sorted(results_dir.glob("*/record.json")):
+        paths = set(results_dir.glob("*/record.json"))
+        paths.update(results_dir.glob("models/*/*/record.json"))
+        for path in sorted(paths):
             try:
                 record = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, UnicodeError, json.JSONDecodeError) as error:
